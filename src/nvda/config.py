@@ -109,7 +109,7 @@ class Settings:
             name
             for name, value in (
                 ("MARKET_API_URL", self.market_api_url),
-                ("MARKET_API_TOKEN", self.market_api_token),
+                ("MARKET_API_TOKEN", self.market_api_token or self.extra.get("token_optional")),
                 ("SESSION_ID", self.session_id),
                 ("ROLL_NO", self.roll_no),
             )

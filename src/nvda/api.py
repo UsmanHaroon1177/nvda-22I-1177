@@ -45,8 +45,8 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
 
     def build_agent(s: Settings) -> Agent:
         client = None
-        if s.data_mode == "replay" and s.market_api_url and s.market_api_token:
-            client = client_factory(s.market_api_url, s.market_api_token)
+        if s.data_mode == "replay" and s.market_api_url and (s.market_api_token or s.extra.get("token_optional")):
+            client = client_factory(s.market_api_url, s.market_api_token or "")
         return Agent(s, client)
 
     def start(app: FastAPI, a: Agent) -> None:
@@ -193,10 +193,10 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
             return JSONResponse({"error_code": "INVALID_CONFIG", "message": "API base URL must start with "
                                  "http:// or https://"}, status_code=422)
         using_preset = not token
+        no_token = using_preset and not preset_token      # URL only: try the server without a token
+        if no_token:
+            using_preset = False
         if using_preset:
-            if not preset_token:
-                return JSONResponse({"error_code": "TOKEN_REQUIRED", "message": "no token is preset on this "
-                                     "server; please enter the bearer token"}, status_code=422)
             if not runtime_config.preset_allowed(url):
                 return JSONResponse({"error_code": "HOST_NOT_ALLOWED", "message": "the preset token is only "
                                      "sent to the configured market API host; enter a token to use another "
@@ -209,6 +209,9 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
         if probe.status is None:
             return JSONResponse({"error_code": "UNREACHABLE", "message": f"cannot reach {url}/v1/session: "
                                  f"{probe.error}"}, status_code=502)
+        if probe.status in (401, 403) and no_token:
+            return JSONResponse({"error_code": "TOKEN_REQUIRED", "message": f"{url} requires a bearer token; "
+                                 "enter it in the optional token field"}, status_code=400)
         if probe.status in (401, 403):
             return JSONResponse({"error_code": "TOKEN_REJECTED", "message": f"{url} rejected the token "
                                  f"(HTTP {probe.status})"}, status_code=400)
@@ -225,7 +228,8 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
             return JSONResponse({"error_code": "SESSION_MISMATCH", "message": f"server reports session "
                                  f"{server_session!r}, not {session_id!r}"}, status_code=400)
         with switch_lock:
-            cfg = {"market_api_url": url, "market_api_token": token, "session_id": session_id}
+            cfg = {"market_api_url": url, "market_api_token": token, "session_id": session_id,
+                   "no_token": no_token}
             new = runtime_config.apply(app.state.settings, cfg)
             busy = _switch(new, "web")
             if busy:

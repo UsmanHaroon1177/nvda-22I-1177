@@ -36,7 +36,11 @@ def load(settings: Settings, preset_token: str | None = None) -> dict[str, Any] 
         return None
     if cfg.get("use_preset_token"):
         cfg["market_api_token"] = preset_token
-    if not all(cfg.get(k) for k in ("market_api_url", "market_api_token", "session_id")):
+    if cfg.get("no_token"):
+        cfg["market_api_token"] = ""
+    if not all(cfg.get(k) for k in ("market_api_url", "session_id")):
+        return None
+    if not cfg.get("market_api_token") and not cfg.get("no_token"):
         return None
     return cfg
 
@@ -63,8 +67,9 @@ def apply(settings: Settings, cfg: dict[str, Any]) -> Settings:
     """Settings for replay mode using the stored connection (everything else unchanged)."""
     return dataclasses.replace(settings, data_mode="replay",
                                market_api_url=cfg["market_api_url"].rstrip("/"),
-                               market_api_token=cfg["market_api_token"],
-                               session_id=cfg["session_id"])
+                               market_api_token=cfg["market_api_token"] or None,
+                               session_id=cfg["session_id"],
+                               extra={**settings.extra, "token_optional": bool(cfg.get("no_token"))})
 
 
 def allowed_hosts() -> list[str]:

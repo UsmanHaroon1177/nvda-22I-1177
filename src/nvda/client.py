@@ -39,7 +39,9 @@ class MarketClient:
         self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_SECONDS)
 
     def _headers(self, post: bool = False) -> dict[str, str]:
-        h = {"Authorization": f"Bearer {self._token}", "Accept": "application/json"}
+        h = {"Accept": "application/json"}
+        if self._token:                     # URL-only connection: open server, no bearer token
+            h["Authorization"] = f"Bearer {self._token}"
         if post:
             h["Content-Type"] = "application/json"
         return h
