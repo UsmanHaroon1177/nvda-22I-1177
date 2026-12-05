@@ -50,4 +50,4 @@ groups:
         labels: {severity: info}
         annotations:
           summary: "Retrained model promoted ({{ $labels.job }})"
-          description: "Automatic retraining after {{ $labels.reason }} passed the quality gate; now serving {{ with printf \"nvda_model_info{job='%s'}\" $labels.job | query }}{{ range . }}{{ .Labels.version }} (sha {{ .Labels.sha256 }}){{ end }}{{ end }}. Previous model kept as fallback."
+          description: "Automatic retraining after {{ $labels.reason }} passed the quality gate; now serving {{ with printf \"topk(1, timestamp(nvda_model_info{job='%s'}))\" $labels.job | query }}{{ with first . }}{{ .Labels.version }} (sha {{ .Labels.sha256 }}){{ end }}{{ end }}. Previous model kept as fallback."
