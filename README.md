@@ -13,7 +13,7 @@ automatically behind a fixed quality gate.
 | Stock | NVIDIA (NVDA) only |
 | Development data | `data/raw/all_stocks_5yr.csv` → NVDA rows 2013-02-08 … 2018-02-07 (1,259 sessions) |
 | Model | L2 logistic regression, signal shrunk onto the causal 60-label base rate |
-| Status | 🚧 being built step by step — see the implementation log below (≈65%) |
+| Status | 🚧 being built step by step — see the implementation log below (≈75%) |
 
 ---
 
@@ -183,4 +183,12 @@ pip install -r requirements.txt
 pytest                                              # full test suite
 ```
 
-Docker Compose, `make train`, `make test` and monitoring instructions are added in steps 5–6.
+### Run the service (Docker)
+```bash
+cp .env.example .env            # fill ROLL_NO; replay: DATA_MODE=replay + URL/token/session
+dvc pull -r public              # fetch data/nvda.csv (no credentials needed)
+docker compose up --build -d    # app :8000, MLflow :5000
+make test                       # test suite inside the running container
+make train                      # retrain on currently visible data (gate decides promotion)
+docker compose down             # stop; named volumes (state, evidence, mlflow) are kept
+```
