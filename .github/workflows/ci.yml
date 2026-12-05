@@ -12,7 +12,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/nvda-22i-1177
+  IMAGE: ghcr.io/usmanharoon1177/nvda-22i-1177   # registry names must be lowercase
 
 jobs:
   test:
