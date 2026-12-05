@@ -117,6 +117,11 @@ agent to replay mode without SSH or a redeploy.
 * The connection is checked first (`GET /v1/session` with the token): unreachable server (502),
   rejected token (400), session mismatch (400) and invalid URL (422) leave the running agent untouched.
 * The session id may be left empty: the id the server reports is used, which avoids typing errors.
+* **URL-only connection:** if the student puts the issued token in `.env` (`MARKET_API_TOKEN`) while
+  staying in offline mode, the evaluator can leave the token empty and type only the base URL. The
+  preset token is used server-side, never shown, not copied into `replay_config.json`, and sent
+  only to hosts in `MARKET_API_ALLOWED_HOSTS` (if set), so a visitor cannot make the service
+  leak it to their own server. Without a preset token the pop-up answers `TOKEN_REQUIRED`.
 * The token is stored only in the state volume (`replay_config.json`, mode 600) and is never returned
   by any endpoint or written to logs. The connection survives container restarts.
 * The first connection is open (the service is public by design); **changing or disconnecting an

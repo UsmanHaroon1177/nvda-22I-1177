@@ -477,6 +477,9 @@ CLOSED, FINISHED, ERROR, CONFIG_ERROR`; `last_action` uses the contract action e
 ## Replay day (no source changes)
 **From the browser (evaluator):** open http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/.
 A pop-up asks for the API base URL (without `/v1`), the bearer token and optionally the session id.
+If the student has placed the issued token in `.env` (`MARKET_API_TOKEN`, optionally restricted
+with `MARKET_API_ALLOWED_HOSTS`), only the base URL is needed: the token is used server-side and
+the session id is read from the server.
 On **Connect** the service checks `GET /v1/session` with that token and, if it answers, switches the
 running agent to replay: it warms up, predicts and submits every event to that server. The badge in
 the top right shows `replay: connected`; reopening the pop-up with the current token allows changing
