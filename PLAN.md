@@ -43,3 +43,18 @@ drift and only promote candidates that pass a fixed quality gate.
 
 ## Evolution log
 (appended as the plan changed — see bottom of file)
+
+### Evolution 1 — model choice changed after real walk-forward results
+Plain L2 logistic regression scored Brier 0.2523 vs baseline 0.2494 (skill −1.2%) over 600
+out-of-sample sessions; gradient boosting −8.7%. Next-day direction is near-random, so the
+model was redesigned as a *shrunk* classifier: baseline_t + 0.5·(p_lr − mean_train), C=0.01.
+Result: Brier 0.2479 vs 0.2494 (skill +0.6%), accuracy 56.5% vs 54.7%. Recorded in DECISIONS.md.
+
+### Evolution 2 — split-adjustment guard
+Data inspection showed the development CSV is unadjusted (2013–2018, no splits inside it) while
+replay bars may be split-adjusted (4:1 in 2021, 10:1 in 2024). `merge_history` now refuses to
+stitch series on different price bases and keeps the authoritative snapshot only.
+
+### Evolution 3 — MLflow 3 file-store
+MLflow 3.18 rejects the file store by default; deployment uses an MLflow tracking server,
+tests opt in with MLFLOW_ALLOW_FILE_STORE=true.
