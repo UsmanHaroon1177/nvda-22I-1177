@@ -101,7 +101,7 @@ def test_url_only_uses_preset_token_safely(tmp_path, monkeypatch):
     # without a preset token, the URL alone is not enough
     with TestClient(create_app(s, start_agent=False, client_factory=factory)) as c:
         r = c.post("/config/replay", json={"market_api_url": "http://instructor.test"})
-        assert r.status_code == 422 and r.json()["error_code"] == "TOKEN_REQUIRED"
+        assert r.status_code == 400 and r.json()["error_code"] == "TOKEN_REQUIRED"   # server demanded one
 
     s = dataclasses.replace(s, market_api_token="t0k")         # student put the token in .env
     monkeypatch.setenv("MARKET_API_ALLOWED_HOSTS", "instructor.test")
@@ -121,4 +121,36 @@ def test_url_only_uses_preset_token_safely(tmp_path, monkeypatch):
     stored = json.loads((s.state_path / "replay_config.json").read_text())
     assert stored["market_api_token"] is None and stored["use_preset_token"] is True   # token stays in .env
     with TestClient(create_app(s, start_agent=False, client_factory=factory)) as c:   # restart
+        assert c.get("/config/replay").json()["mode"] == "replay"
+
+
+def test_url_only_connects_to_an_open_server(tmp_path):
+    """Evaluator types only the base URL: no token, no session id."""
+    s, _ = setup(tmp_path)
+    df = synthetic_bars(800)
+    market = MockMarket(df, token="t0k", session_id="s-open", roll_no="22I-1177", warmup=650, n_events=3)
+    app = create_mock_app(market)
+
+    @app.middleware("http")
+    async def open_server(request, call_next):        # this server does not require a token
+        request.scope["headers"] = [(k, v) for k, v in request.scope["headers"] if k != b"authorization"] + \
+                                   [(b"authorization", b"Bearer t0k")]
+        return await call_next(request)
+
+    http = TestClient(app)
+    factory = lambda url, token: MarketClient("http://testserver", token, http=http)
+    with TestClient(create_app(s, start_agent=True, client_factory=factory)) as c:
+        r = c.post("/config/replay", json={"market_api_url": "http://open.test"})
+        assert r.status_code == 200, r.text
+        assert r.json()["session_id"] == "s-open" and r.json()["mode"] == "replay"
+        import time
+        for _ in range(100):
+            st = c.get("/agent/status").json()
+            if st["last_action"] == "FETCH":
+                break
+            time.sleep(0.2)
+        assert st["state"] not in ("CONFIG_ERROR", "ERROR") and st["last_action"] == "FETCH", st
+    stored = json.loads((s.state_path / "replay_config.json").read_text())
+    assert stored["no_token"] is True
+    with TestClient(create_app(s, start_agent=False, client_factory=factory)) as c:     # restart keeps it
         assert c.get("/config/replay").json()["mode"] == "replay"
