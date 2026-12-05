@@ -1,0 +1,45 @@
+groups:
+  - name: nvda-data-quality
+    rules:
+      - alert: NvdaDataValidationFailure
+        expr: increase(nvda_data_validation_failures_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "NVDA snapshot contained invalid bars"
+          description: "{{ $value | printf \"%.0f\" }} invalid bars rejected in the last 10 minutes (rows excluded, never repaired)."
+  - name: nvda-drift
+    rules:
+      - alert: NvdaDriftDetected
+        expr: nvda_drift_detected == 1
+        labels: {severity: critical}
+        annotations:
+          summary: "NVDA data drift / prediction bias detected"
+          description: "KS max statistic {{ with query \"nvda_drift_statistic\" }}{{ . | first | value | printf \"%.3f\" }}{{ end }}; automatic retraining was triggered."
+  - name: nvda-operations
+    rules:
+      - alert: NvdaSubmissionFailures
+        expr: increase(nvda_submission_failures_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Prediction submissions failing"
+          description: "{{ $value | printf \"%.0f\" }} failed POST /v1/predictions attempts in 10 minutes."
+      - alert: NvdaModelNotReady
+        expr: nvda_model_ready == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "No serving model loaded"
+          description: "/ready is returning 503; predictions would abstain with MODEL_UNAVAILABLE."
+      - alert: NvdaServiceDown
+        expr: up{job="nvda-app"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "NVDA service is not being scraped"
+          description: "Prometheus cannot reach app:8000/metrics."
+      - alert: NvdaCandidateRejected
+        expr: increase(nvda_model_retrains_total{outcome="rejected"}[30m]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "Retrained candidate rejected by quality gate"
+          description: "Incumbent model keeps serving (fallback)."
