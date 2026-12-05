@@ -108,6 +108,21 @@ def test_merge_history_refuses_to_stitch_different_adjustment_basis():
     assert merged["close"].max() < 4
 
 
+def test_merge_history_does_not_bridge_multi_year_gap():
+    # dev CSV ends 2018; replay snapshot starts 2020 on a similar price level
+    hist = pd.DataFrame([bar("2018-02-06"), bar("2018-02-07")])
+    snap = validate_bars([bar("2020-01-02"), bar("2020-01-03")])
+    merged = merge_history(hist, snap.valid, ["2020-01-02", "2020-01-03"])
+    assert list(merged["date"]) == ["2020-01-02", "2020-01-03"]
+
+
+def test_merge_history_bridges_normal_weekend():
+    hist = pd.DataFrame([bar("2025-03-06"), bar("2025-03-07")])
+    snap = validate_bars([bar("2025-03-10")])
+    merged = merge_history(hist, snap.valid, ["2025-03-10"])
+    assert list(merged["date"]) == ["2025-03-06", "2025-03-07", "2025-03-10"]
+
+
 def test_canonical_hash_reference_and_stability():
     a = [bar("2025-03-06"), bar("2025-03-05")]
     b = [bar("2025-03-05"), bar("2025-03-06")]

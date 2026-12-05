@@ -19,6 +19,7 @@ from .config import SYMBOL
 
 COLUMNS = ["date", "open", "high", "low", "close", "volume"]
 PRICE_COLUMNS = ["open", "high", "low", "close"]
+MAX_STITCH_GAP_DAYS = 10   # longest calendar gap bridged when merging history with a snapshot
 
 
 # --------------------------------------------------------------------------------------
@@ -192,6 +193,11 @@ def scale_consistent(history: pd.DataFrame, snapshot_valid: pd.DataFrame) -> boo
     before = h[h.index < s.index.min()]
     if before.empty:
         return True
+    # a calendar gap longer than a long holiday weekend means the series do not connect
+    # (e.g. dev CSV ends 2018-02-07 but replay starts in 2020) — never bridge it
+    gap_days = (_date.fromisoformat(s.index.min()) - _date.fromisoformat(before.index[-1])).days
+    if gap_days > MAX_STITCH_GAP_DAYS:
+        return False
     ratio = float(s.iloc[0] / before.iloc[-1])
     return 0.5 <= ratio <= 2.0
 
