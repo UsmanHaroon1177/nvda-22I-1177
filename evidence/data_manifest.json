@@ -16,7 +16,7 @@
         "2013-02-08",
         "2017-02-07"
       ],
-      "rows": 1006,
+      "rows": 1007,
       "file_sha256": "4f32dd795f7c8461dcae31b92011f9fd0009e8954c9dba4c927345a803221f11",
       "dvc_md5": "41d3fbba2def36ad6d636518432a9d82",
       "dvc_size": 43566,
@@ -38,7 +38,7 @@
       "model": "nvda-v2"
     }
   ],
-  "change": "v2 adds 253 sessions (2017-02-08..2018-02-07) to v1",
+  "change": "v2 adds 252 sessions (2017-02-08..2018-02-07) to v1",
   "promotion_records": [
     {
       "action": "PROMOTE",
