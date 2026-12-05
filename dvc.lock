@@ -2,7 +2,7 @@ schema: '2.0'
 stages:
   prepare:
     cmd: python -m nvda.prepare --src data/raw/all_stocks_5yr.csv --dst 
-      data/nvda.csv --until 2017-02-07
+      data/nvda.csv --until 9999-12-31
     deps:
     - path: data/raw/all_stocks_5yr.csv
       hash: md5
@@ -18,12 +18,12 @@ stages:
       size: 842
     params:
       params.yaml:
-        prepare.until: '2017-02-07'
+        prepare.until: '9999-12-31'
     outs:
     - path: data/nvda.csv
       hash: md5
-      md5: 41d3fbba2def36ad6d636518432a9d82
-      size: 43566
+      md5: 42b763422347afac23e5491c4f9b03a7
+      size: 55415
   train:
     cmd: python -m nvda.train --data data/nvda.csv --state artifacts/state 
       --source csv --manifest evidence/model_manifest.json --metrics 
@@ -31,8 +31,8 @@ stages:
     deps:
     - path: data/nvda.csv
       hash: md5
-      md5: 41d3fbba2def36ad6d636518432a9d82
-      size: 43566
+      md5: 42b763422347afac23e5491c4f9b03a7
+      size: 55415
     - path: src/nvda/config.py
       hash: md5
       md5: 386d4a020d934b25939058eadad86057
@@ -56,19 +56,19 @@ stages:
     outs:
     - path: artifacts/state
       hash: md5
-      md5: 3db612e303a2ee9bae36e68e063c6ba3.dir
-      size: 11137
-      nfiles: 3
+      md5: 60be58849f37665aa288207e16b2aeca.dir
+      size: 22743
+      nfiles: 5
     - path: evidence/model_manifest.json
       hash: md5
-      md5: 295ea41ea9ed734a67ec03ad8858573d
-      size: 3541
+      md5: 60f5c58dccff268dfd4a005e4f026dab
+      size: 4600
     - path: metrics/train_metrics.json
       hash: md5
-      md5: 8f034b3b14dd67668ed5fec82ce4bab6
-      size: 348
+      md5: 270473796baeb18de9af921e6cf329d8
+      size: 335
     - path: mlruns
       hash: md5
-      md5: c1025a171e565273459b8297b4bf1116.dir
-      size: 18750
-      nfiles: 57
+      md5: 096db83dca618f1179ab7339c9dea1a4.dir
+      size: 37948
+      nfiles: 119

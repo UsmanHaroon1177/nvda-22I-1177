@@ -1,10 +1,10 @@
 {
-  "wf_model_brier": 0.24968631503670197,
-  "wf_baseline_brier": 0.25083194444444445,
-  "wf_model_accuracy": 0.5333333333333333,
-  "wf_model_balanced_accuracy": 0.503030303030303,
-  "wf_brier_skill": 0.004567318609596915,
-  "gate_candidate_brier": 0.24748966911066447,
-  "gate_baseline_brier": 0.25187037037037036,
+  "wf_model_brier": 0.24793626799630786,
+  "wf_baseline_brier": 0.2494236111111111,
+  "wf_model_accuracy": 0.565,
+  "wf_model_balanced_accuracy": 0.5005104876859026,
+  "wf_brier_skill": 0.0059631207654221585,
+  "gate_candidate_brier": 0.24807774403593108,
+  "gate_baseline_brier": 0.2497546296296297,
   "gate_passed": true
 }
