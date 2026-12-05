@@ -395,6 +395,10 @@ class Agent:
             # would claim a training cutoff in the future of this event: refuse to use it
             payload.update(status="ABSTAINED", direction=None, probability_up=None, reason_code="MODEL_UNAVAILABLE")
             status, prob = "ABSTAINED", None
+            # self-heal: train a model whose cutoff respects this event instead of abstaining forever
+            if event_id and not self.training_running:
+                self.request_retrain(trigger_evidence=None, event_id=event_id,
+                                     reason="model_cutoff_after_as_of", as_of=as_of)
         if status == "PREDICTED":
             MX.LAST_PROB.set(prob)
             labels = make_labels(hist).dropna()
