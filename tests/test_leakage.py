@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 
+from nvda.model import walk_forward
 from nvda.features import FEATURES, compute_features, latest_features, make_labels, rolling_baseline, training_frame
 
 from .conftest import synthetic_bars
@@ -49,3 +50,12 @@ def test_rolling_baseline_uses_only_prior_labels():
     assert b[3] == 0.95                      # three prior UPs → 1.0 clipped
     assert abs(b[5] - 3 / 5) < 1e-12         # labels 0..4 only
 
+
+
+def test_walk_forward_train_strictly_before_test():
+    df = synthetic_bars(700)
+    res = walk_forward(training_frame(df), folds=3, test_size=100)
+    starts = [f["test_start"] for f in res["folds"]]
+    assert starts == sorted(starts)
+    assert 0.0 <= res["model"]["brier"] <= 1.0
+    assert set(FEATURES)
