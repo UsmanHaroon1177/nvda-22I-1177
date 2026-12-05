@@ -1,0 +1,19 @@
+#cloud-config
+# Provisions the public demo VM: Docker + Compose, the repository, and the DVC v2 dataset
+# (downloaded anonymously from the public Azure Blob remote). Secrets (.env) are copied
+# separately over SSH and never appear here.
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+  - make
+runcmd:
+  - systemctl enable --now docker
+  - usermod -aG docker azureuser
+  - git clone https://github.com/UsmanHaroon1177/nvda-22I-1177.git /opt/nvda
+  - mkdir -p /opt/nvda/data
+  # data/nvda.csv = DVC snapshot v2 (md5 42b763422347afac23e5491c4f9b03a7, sha256 7d6111d0...)
+  - curl -fsSL -o /opt/nvda/data/nvda.csv https://nvda22i1177dvc.blob.core.windows.net/dvcstore/nvda/files/md5/42/b763422347afac23e5491c4f9b03a7
+  - chown -R azureuser:azureuser /opt/nvda
+  - touch /opt/nvda/.cloud-init-done
