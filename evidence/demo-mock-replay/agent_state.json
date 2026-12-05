@@ -1,0 +1,141 @@
+{
+  "drift_active": true,
+  "drift_detected": true,
+  "events_seen": 12,
+  "last_action": "FETCH",
+  "last_event_id": "evt-0012",
+  "last_receipt_id": "206c6bbde37d4ae4818105ef9a6aa2fa",
+  "last_retrain_trigger_event": 10,
+  "latest_prediction": {
+    "as_of": "2017-12-27",
+    "data_sha256": "b49b245fca223eb0b4ad04e2377a106c18101d7c785ffe8d7fa3165f3fb406a0",
+    "direction": "UP",
+    "drift_detected": true,
+    "event_id": "evt-0012",
+    "model_sha256": "ac797bb2d345c188adb761d9d8c3697ae12dedf9269f7bc6bde2f1922c795194",
+    "model_version": "nvda-v2",
+    "probability_up": 0.619726,
+    "reason_code": "OK",
+    "roll_no": "22I-1177",
+    "schema_version": "1.0",
+    "session_id": "mock-01",
+    "status": "PREDICTED",
+    "symbol": "NVDA",
+    "target_date": "2017-12-28",
+    "trained_through": "2017-12-22"
+  },
+  "matured": [
+    {
+      "as_of": "2017-12-11",
+      "baseline_probability": 0.5833333333333334,
+      "event_id": "evt-0001",
+      "label": 0,
+      "model_version": "nvda-v1",
+      "probability_up": 0.6102463779024623,
+      "target_date": "2017-12-12"
+    },
+    {
+      "as_of": "2017-12-12",
+      "baseline_probability": 0.5666666666666667,
+      "event_id": "evt-0002",
+      "label": 0,
+      "model_version": "nvda-v1",
+      "probability_up": 0.5826333027251102,
+      "target_date": "2017-12-13"
+    },
+    {
+      "as_of": "2017-12-13",
+      "baseline_probability": 0.5666666666666667,
+      "event_id": "evt-0003",
+      "label": 1,
+      "model_version": "nvda-v1",
+      "probability_up": 0.6054700232070951,
+      "target_date": "2017-12-14"
+    },
+    {
+      "as_of": "2017-12-14",
+      "baseline_probability": 0.5833333333333334,
+      "event_id": "evt-0004",
+      "label": 1,
+      "model_version": "nvda-v1",
+      "probability_up": 0.6197014062811386,
+      "target_date": "2017-12-15"
+    },
+    {
+      "as_of": "2017-12-15",
+      "baseline_probability": 0.6,
+      "event_id": "evt-0005",
+      "label": 1,
+      "model_version": "nvda-v1",
+      "probability_up": 0.6802058711511397,
+      "target_date": "2017-12-18"
+    },
+    {
+      "as_of": "2017-12-18",
+      "baseline_probability": 0.6166666666666667,
+      "event_id": "evt-0006",
+      "label": 0,
+      "model_version": "nvda-v1",
+      "probability_up": 0.7078196041143681,
+      "target_date": "2017-12-19"
+    },
+    {
+      "as_of": "2017-12-19",
+      "baseline_probability": 0.6166666666666667,
+      "event_id": "evt-0007",
+      "label": 1,
+      "model_version": "nvda-v1",
+      "probability_up": 0.6813128627693095,
+      "target_date": "2017-12-20"
+    },
+    {
+      "as_of": "2017-12-20",
+      "baseline_probability": 0.6166666666666667,
+      "event_id": "evt-0008",
+      "label": 0,
+      "model_version": "nvda-v1",
+      "probability_up": 0.7124694029674142,
+      "target_date": "2017-12-21"
+    },
+    {
+      "as_of": "2017-12-21",
+      "baseline_probability": 0.6,
+      "event_id": "evt-0009",
+      "label": 0,
+      "model_version": "nvda-v1",
+      "probability_up": 0.6787233731771305,
+      "target_date": "2017-12-22"
+    },
+    {
+      "as_of": "2017-12-22",
+      "baseline_probability": 0.6,
+      "event_id": "evt-0010",
+      "label": 1,
+      "model_version": "nvda-v1",
+      "probability_up": 0.6678758760574763,
+      "target_date": "2017-12-26"
+    },
+    {
+      "as_of": "2017-12-26",
+      "baseline_probability": 0.6,
+      "event_id": "evt-0011",
+      "label": 0,
+      "model_version": "nvda-v2",
+      "probability_up": 0.6452177952769136,
+      "target_date": "2017-12-27"
+    },
+    {
+      "as_of": "2017-12-27",
+      "baseline_probability": 0.5833333333333334,
+      "event_id": "evt-0012",
+      "label": 1,
+      "model_version": "nvda-v2",
+      "probability_up": 0.6197259977602028,
+      "target_date": "2017-12-28"
+    }
+  ],
+  "pending_outcomes": [],
+  "retrain_pending": null,
+  "state": "FINISHED",
+  "warmed_up": true
+}
