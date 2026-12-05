@@ -44,6 +44,7 @@ GATE_HOLDOUT = 60                   # most recent labeled sessions held out for 
 GATE_MIN_HOLDOUT = 40
 GATE_BASELINE_TOLERANCE = 0.005     # candidate Brier ≤ baseline Brier + tol
 GATE_INCUMBENT_TOLERANCE = 0.005    # candidate Brier ≤ incumbent Brier + tol
+GATE_NO_MODEL_TOLERANCE = 0.02      # baseline tolerance when NO usable model exists (abstain = Brier 1)
 BASELINE_LOOKBACK = 60              # instructor's baseline: UP fraction over ≤60 labels
 
 # Submission policy

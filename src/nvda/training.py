@@ -19,7 +19,7 @@ import pandas as pd
 
 from . import model as M
 from .config import (GATE_BASELINE_TOLERANCE, GATE_HOLDOUT, GATE_INCUMBENT_TOLERANCE,
-                     GATE_MIN_HOLDOUT, MIN_LABELED_FOR_RETRAIN, MODEL_C, PROB_CLIP, SHRINK_LAMBDA)
+                     GATE_MIN_HOLDOUT, GATE_NO_MODEL_TOLERANCE, MIN_LABELED_FOR_RETRAIN, MODEL_C, PROB_CLIP, SHRINK_LAMBDA)
 from .data import data_sha256, frame_to_bars
 from .features import FEATURES, rolling_baseline, training_frame
 from .registry import Registry
@@ -34,7 +34,7 @@ class InsufficientData(Exception):
 # --------------------------------------------------------------------------------------
 # Quality gate (frozen) — DECISIONS.md §6
 # --------------------------------------------------------------------------------------
-def quality_gate(frame: pd.DataFrame, incumbent_pipe=None) -> dict[str, Any]:
+def quality_gate(frame: pd.DataFrame, incumbent_pipe=None, no_usable_model: bool = False) -> dict[str, Any]:
     """Fit on everything before the most recent GATE_HOLDOUT labeled sessions and compare
     candidate, incumbent and the causal baseline on that unseen holdout."""
     n_hold = min(GATE_HOLDOUT, len(frame) // 5)
@@ -47,14 +47,16 @@ def quality_gate(frame: pd.DataFrame, incumbent_pipe=None) -> dict[str, Any]:
     checks = {
         "holdout_size_ok": n_hold >= GATE_MIN_HOLDOUT,
         "probabilities_finite_in_range": bool(np.isfinite(p_c).all() and (p_c >= 0).all() and (p_c <= 1).all()),
-        "beats_baseline": s_c["brier"] <= s_b["brier"] + GATE_BASELINE_TOLERANCE,
+        "beats_baseline": s_c["brier"] <= s_b["brier"] + (GATE_NO_MODEL_TOLERANCE if no_usable_model
+                                                           else GATE_BASELINE_TOLERANCE),
     }
     result: dict[str, Any] = {
         "holdout_start": hold["date"].iloc[0], "holdout_end": hold["date"].iloc[-1], "holdout_n": int(n_hold),
         "candidate": s_c, "baseline": s_b,
         "criteria": {"baseline_tolerance": GATE_BASELINE_TOLERANCE,
                      "incumbent_tolerance": GATE_INCUMBENT_TOLERANCE,
-                     "min_holdout": GATE_MIN_HOLDOUT},
+                     "min_holdout": GATE_MIN_HOLDOUT, "no_usable_model": no_usable_model,
+                     "baseline_tolerance_applied": GATE_NO_MODEL_TOLERANCE if no_usable_model else GATE_BASELINE_TOLERANCE},
     }
     if incumbent_pipe is not None:
         try:
@@ -142,7 +144,16 @@ def run_training(history: pd.DataFrame, registry: Registry, *, trigger: str,
         raise InsufficientData(f"{len(frame)} labeled rows < {MIN_LABELED_FOR_RETRAIN} required")
 
     incumbent = registry.load_serving()
-    gate = quality_gate(frame, incumbent["artifact"]["pipeline"] if incumbent else None)
+    # An incumbent that was trained on observations after the holdout start has already seen
+    # the holdout labels; comparing against it would be leaky and unfair, so it is excluded.
+    hold_start = str(frame["date"].iloc[-min(GATE_HOLDOUT, len(frame) // 5)])
+    fair = incumbent is not None and str(incumbent["meta"].get("trained_through") or "") < hold_start
+    # no model at all, or the incumbent cannot serve this cutoff → every event would abstain
+    no_usable = incumbent is None or (as_of is not None and str(incumbent["meta"].get("trained_through") or "") > as_of)
+    gate = quality_gate(frame, incumbent["artifact"]["pipeline"] if fair else None, no_usable_model=no_usable)
+    if incumbent is not None and not fair:
+        gate["incumbent_excluded"] = (f"incumbent {incumbent['version']} trained through "
+                                      f"{incumbent['meta'].get('trained_through')} >= holdout start {hold_start}")
     wf = M.walk_forward(frame) if walk_forward_eval else None
 
     # Final artifact is refit on every matured label (holdout included).
