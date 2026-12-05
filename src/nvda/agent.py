@@ -530,6 +530,8 @@ class Agent:
             if res["outcome"] == "promoted":
                 MX.RETRAINS.labels(outcome="promoted").inc()
                 MX.PROMOTIONS.inc()
+                if trigger != "bootstrap":
+                    MX.RETRAIN_PROMOTIONS.labels(reason=trigger.split(":")[-1]).inc()
                 serving = self.registry.load_serving()
                 self._refresh_model_metrics()
                 self.event("PROMOTE", "SERVING", {**common, "old_version": res["previous"],

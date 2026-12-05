@@ -29,6 +29,11 @@ INVALID_LAST = Gauge("nvda_invalid_rows_last_snapshot", "Invalid rows in the lat
 MODEL_INFO = Gauge("nvda_model_info", "Serving model (value 1)", ["version", "sha256"], registry=REGISTRY)
 MODEL_READY = Gauge("nvda_model_ready", "1 when a serving model is loaded", registry=REGISTRY)
 PROMOTIONS = Counter("nvda_model_promotions_total", "Serving-model changes", registry=REGISTRY)
+# Promotions caused by automatic retraining only (start-up bootstrap excluded) -> Slack alert
+RETRAIN_PROMOTIONS = Counter("nvda_model_retrain_promotions_total",
+                             "Retrained models promoted after passing the quality gate", ["reason"],
+                             registry=REGISTRY)
+RETRAIN_REASONS = ("data_drift", "bias", "warmup_rebase", "model_cutoff_after_as_of")
 RETRAIN_BLOCKED = Counter("nvda_retrain_blocked_total", "Retrain requests blocked by insufficient data",
                           registry=REGISTRY)
 RETRAIN_RUNNING = Gauge("nvda_retrain_in_progress", "1 while a retraining job runs", registry=REGISTRY)
@@ -52,6 +57,8 @@ for s in ("PREDICTED", "ABSTAINED"):
     PREDICTIONS.labels(status=s)
 for o in ("promoted", "rejected", "failed"):
     RETRAINS.labels(outcome=o)
+for r in RETRAIN_REASONS:              # pre-create series so increase() sees the first promotion
+    RETRAIN_PROMOTIONS.labels(reason=r)
 for s in ("log_return", "abs_return", "log_volume"):
     DRIFT_SERIES.labels(series=s)
 for m in ("model", "baseline"):
