@@ -107,12 +107,42 @@ services:
     restart: unless-stopped
     networks: [nvda]
 
+  # Public drift demo (profile "demo"): a second, fully isolated agent replaying the mock
+  # market with a volatility/volume shift so drift -> retrain -> promotion is observable.
+  # Its state/evidence volumes are separate from the real `app`.
+  app-demo:
+    image: ${APP_IMAGE:-ghcr.io/usmanharoon1177/nvda-22i-1177:local}
+    profiles: ["demo"]
+    environment:
+      ROLL_NO: ${ROLL_NO:-22I-1177}
+      DATA_MODE: replay
+      DATASET_PATH: /data/demo/nvda_dev_until_2017-12-08.csv
+      MARKET_API_URL: http://mock:9000
+      MARKET_API_TOKEN: dev-token
+      SESSION_ID: mock-01
+      POLL_SECONDS: "2"
+      BARS_LIMIT: "750"
+      EVIDENCE_PATH: /evidence
+      STATE_PATH: /state
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./data:/data:ro
+      - demo-state:/state
+      - demo-evidence:/evidence
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [nvda]
+
   # Development-only mock of the instructor API:
   #   docker compose --profile mock up -d
   # and in .env: DATA_MODE=replay MARKET_API_URL=http://mock:9000 MARKET_API_TOKEN=dev-token SESSION_ID=mock-01
   mock:
     image: ${APP_IMAGE:-ghcr.io/usmanharoon1177/nvda-22i-1177:local}
-    profiles: ["mock"]
+    profiles: ["mock", "demo"]
     command: ["uvicorn", "nvda.mock_server:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "9000"]
     environment:
       MOCK_CSV: /data/nvda.csv
@@ -137,6 +167,8 @@ volumes:
   prometheus-data:
   alertmanager-data:
   grafana-data:
+  demo-state:
+  demo-evidence:
 
 networks:
   nvda:

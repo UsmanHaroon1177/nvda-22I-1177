@@ -17,6 +17,14 @@ scrape_configs:
       - targets: ["app:8000"]
         labels:
           roll_no: "22I-1177"
+  # public drift demo instance (compose profile "demo"); absent target is harmless
+  - job_name: nvda-demo
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["app-demo:8000"]
+        labels:
+          roll_no: "22I-1177"
+          instance_role: demo
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
