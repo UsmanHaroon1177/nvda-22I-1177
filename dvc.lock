@@ -1,0 +1,74 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python -m nvda.prepare --src data/raw/all_stocks_5yr.csv --dst 
+      data/nvda.csv --until 2017-02-07
+    deps:
+    - path: data/raw/all_stocks_5yr.csv
+      hash: md5
+      md5: 6d2f3f2529cf6d8b443c8f4beee5638b
+      size: 29580549
+    - path: src/nvda/data.py
+      hash: md5
+      md5: ec2af73486543ef7bf07e3a4d37fa7dc
+      size: 10891
+    - path: src/nvda/prepare.py
+      hash: md5
+      md5: 430db2ebf470974477b241de2c3f1486
+      size: 842
+    params:
+      params.yaml:
+        prepare.until: '2017-02-07'
+    outs:
+    - path: data/nvda.csv
+      hash: md5
+      md5: 41d3fbba2def36ad6d636518432a9d82
+      size: 43566
+  train:
+    cmd: python -m nvda.train --data data/nvda.csv --state artifacts/state 
+      --source csv --manifest evidence/model_manifest.json --metrics 
+      metrics/train_metrics.json
+    deps:
+    - path: data/nvda.csv
+      hash: md5
+      md5: 41d3fbba2def36ad6d636518432a9d82
+      size: 43566
+    - path: src/nvda/config.py
+      hash: md5
+      md5: 386d4a020d934b25939058eadad86057
+      size: 5810
+    - path: src/nvda/features.py
+      hash: md5
+      md5: 82c2122b9a4561fcbcf832812e1fc04a
+      size: 3806
+    - path: src/nvda/model.py
+      hash: md5
+      md5: 4fb72136f487f84845723e9eb1fb5530
+      size: 5601
+    - path: src/nvda/registry.py
+      hash: md5
+      md5: d1387755498ea62b43358545b1b58f4c
+      size: 6137
+    - path: src/nvda/training.py
+      hash: md5
+      md5: 18e88ed1bcd4ec16f20ab1757b381883
+      size: 9372
+    outs:
+    - path: artifacts/state
+      hash: md5
+      md5: 3db612e303a2ee9bae36e68e063c6ba3.dir
+      size: 11137
+      nfiles: 3
+    - path: evidence/model_manifest.json
+      hash: md5
+      md5: 295ea41ea9ed734a67ec03ad8858573d
+      size: 3541
+    - path: metrics/train_metrics.json
+      hash: md5
+      md5: 8f034b3b14dd67668ed5fec82ce4bab6
+      size: 348
+    - path: mlruns
+      hash: md5
+      md5: c1025a171e565273459b8297b4bf1116.dir
+      size: 18750
+      nfiles: 57

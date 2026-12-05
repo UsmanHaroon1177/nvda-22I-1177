@@ -1,0 +1,31 @@
+# Reproducible data → model pipeline.  Run:  dvc repro   (then: dvc push)
+stages:
+  prepare:
+    cmd: python -m nvda.prepare --src data/raw/all_stocks_5yr.csv --dst data/nvda.csv --until ${prepare.until}
+    deps:
+      - data/raw/all_stocks_5yr.csv
+      - src/nvda/prepare.py
+      - src/nvda/data.py
+    params:
+      - prepare.until
+    outs:
+      - data/nvda.csv
+  train:
+    cmd: python -m nvda.train --data data/nvda.csv --state artifacts/state --source csv --manifest evidence/model_manifest.json --metrics metrics/train_metrics.json
+    deps:
+      - data/nvda.csv
+      - src/nvda/features.py
+      - src/nvda/model.py
+      - src/nvda/training.py
+      - src/nvda/registry.py
+      - src/nvda/config.py
+    outs:
+      - artifacts/state:
+          persist: true        # registry keeps every version + promotion records across runs
+      - mlruns:
+          persist: true        # MLflow file store (pushed to Azure with the data)
+      - evidence/model_manifest.json:
+          cache: false
+    metrics:
+      - metrics/train_metrics.json:
+          cache: false

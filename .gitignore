@@ -18,9 +18,10 @@ monitoring/alertmanager/slack_url
 
 # Runtime state (lives in Docker named volumes)
 /state/
-/mlruns/
+
 /mlartifacts/
 /evidence/runtime/
 
 # Large data is versioned with DVC, not Git
 /data/raw/all_stocks_5yr.csv
+/mlruns
