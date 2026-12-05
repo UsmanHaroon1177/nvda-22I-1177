@@ -43,3 +43,11 @@ groups:
         annotations:
           summary: "Retrained candidate rejected by quality gate"
           description: "Incumbent model keeps serving (fallback)."
+      # Completes the drift story in Slack: drift -> retrain -> new model serving.
+      # Start-up (bootstrap) promotions are not counted by this metric, so restarts stay quiet.
+      - alert: NvdaModelPromoted
+        expr: increase(nvda_model_retrain_promotions_total[10m]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "Retrained model promoted ({{ $labels.job }})"
+          description: "Automatic retraining after {{ $labels.reason }} passed the quality gate; now serving {{ with printf \"nvda_model_info{job='%s'}\" $labels.job | query }}{{ range . }}{{ .Labels.version }} (sha {{ .Labels.sha256 }}){{ end }}{{ end }}. Previous model kept as fallback."
