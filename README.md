@@ -13,16 +13,41 @@ automatically behind a fixed quality gate.
 | Stock | NVIDIA (NVDA) only |
 | Development data | `data/raw/all_stocks_5yr.csv` → NVDA rows 2013-02-08 … 2018-02-07 (1,259 sessions) |
 | Model | L2 logistic regression, signal shrunk onto the causal 60-label base rate |
-| Status | ✅ all 8 steps implemented (≈99%) — live at http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000 · only the in-lab `challenge.md` remains |
+| Status | All steps implemented and deployed; only the in-lab `challenge.md` remains |
+
+---
+
+## Live deployment for the instructor
+
+VM `nvda-vm`, Azure East Asia, static IP `104.208.84.213`, running until about 2026-12-19.
+
+| What | URL |
+|---|---|
+| API health | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/health |
+| Readiness / model | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/ready · `/model` |
+| Agent status | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/agent/status |
+| Latest decision | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/prediction/latest |
+| On-demand inference | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/predict?as_of=2018-01-05 |
+| Metrics | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/metrics |
+| Drift demo agent (mock replay with shift) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8001/agent/status · `:8001/model` |
+| Grafana dashboard (anonymous viewer) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:3000 |
+| MLflow UI | http://nvda-22i-1177.eastasia.cloudapp.azure.com:5000 |
+| Prometheus (targets, alerts) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:9090 |
+| Alertmanager | http://nvda-22i-1177.eastasia.cloudapp.azure.com:9093 |
+
+`/predict` never submits anything; `in_sample: true` warns when the requested date lies inside the
+model's training window, and `actual_direction` shows the realised outcome when known.
+
+Drift and retraining on the public demo agent (port 8001) were verified on 2026-12-05: the shifted mock replay ran 14 events to `FINISHED`, `drift_detected: true`, and the registry shows `PROMOTE nvda-v1 (bootstrap)` then `PROMOTE nvda-v2 (data_drift)`, with 14 matured outcomes.
 
 ---
 
 ## Implementation log (every step, in commit order)
 
 Each step below lists what was built, why, how it was verified and the commits that landed it.
-Progress is tracked against the 8-step plan in [PLAN.md](PLAN.md).
+The steps follow the plan in [PLAN.md](PLAN.md).
 
-### Step 1 — Repository, plan, data ingestion & validation ✅ (≈15%)
+### Step 1 — Repository, plan, data ingestion & validation
 
 **What was done**
 1. Created the Git repository with `.gitignore` (keeps `.env`, secrets, runtime state and the
@@ -77,7 +102,7 @@ Historical UP rate 54.05%. Prices are unadjusted (≈$12 → $247; no split insi
 * *Justification of thresholds:* frozen in code (not env) because the spec forbids runtime
   overrides of decision criteria during replay.
 
-### Step 2 — Model, evaluation, MLflow, registry & quality gate ✅ (≈30%)
+### Step 2 — Model, evaluation, MLflow, registry & quality gate
 
 **What was done**
 1. **Model selection with walk-forward evaluation** (`src/nvda/model.py`): 5 expanding-window
@@ -87,9 +112,9 @@ Historical UP rate 54.05%. Prices are unadjusted (≈$12 → $247; no split insi
    | Candidate | Brier ↓ | Accuracy | Brier skill vs baseline |
    |---|---|---|---|
    | Instructor baseline (60-label UP rate) | 0.2494 | 54.7% | — |
-   | L2 logistic regression (C=0.05) | 0.2523 | 51.5% | −1.2% ❌ |
-   | Gradient boosting (depth 3) | 0.2710 | 52.5% | −8.7% ❌ |
-   | **Shrunk logistic (C=0.01, λ=0.5) — chosen** | **0.2479** | **56.5%** | **+0.6% ✅** |
+   | L2 logistic regression (C=0.05) | 0.2523 | 51.5% | −1.2% (worse than baseline) |
+   | Gradient boosting (depth 3) | 0.2710 | 52.5% | −8.7% (worse than baseline) |
+   | **Shrunk logistic (C=0.01, λ=0.5) — chosen** | **0.2479** | **56.5%** | **+0.6%** |
 
    The chosen model predicts `p = clip(baseline_t + 0.5·(p_lr(x_t) − mean_train p_lr), 0.05, 0.95)`:
    next-day direction is close to a coin flip, so the model anchors on the recent base rate and
@@ -127,7 +152,7 @@ blocked retraining with <300 labels, training cutoff ≤ as_of, real MLflow run 
   samples; ±0.005 Brier is about the fold-to-fold noise seen in walk-forward.
 * *Challenge:* MLflow 3 refuses the file store → explicit opt-in for tests, server in deployment.
 
-### Step 2b — Data pitfall fix: dev CSV ends 2018, replay may start years later ✅
+### Step 2b — Data pitfall fix: dev CSV ends 2018, replay may start years later
 The development file ends on **2018-02-07** and is small (1,259 NVDA sessions); the instructor's
 replay can continue from a much later date (≈2020–2021) and possibly on a split-adjusted basis.
 Stitching 2018 rows onto 2021 rows would create one fake giant "return" that corrupts features,
@@ -144,7 +169,7 @@ Commit: `fix(data): never bridge multi-year gaps…`
   during warm-up instead (still gated). Features are scale-free so a split-adjusted replay keeps
   their meaning.
 
-### Step 3 — Agent, REST API, mock instructor API ✅ (≈50%)
+### Step 3 — Agent, REST API, mock instructor API
 
 **What was done**
 1. **Drift & bias** (`src/nvda/drift.py`): two-sample Kolmogorov–Smirnov tests, last 20
@@ -209,7 +234,7 @@ offline mode without network, replay rejecting missing credentials.
 * *Why a self-built mock:* no instructor API exists during development; the mock implements the
   contract (auth, 201/200/409/422, phases, deadlines) so the real client code is exercised.
 
-### Step 4 — DVC on Azure Blob: snapshot v1 → v2, two MLflow runs ✅ (≈65%)
+### Step 4 — DVC on Azure Blob: snapshot v1 → v2, two MLflow runs
 
 **Cloud storage (Azure for Students)**
 
@@ -260,7 +285,7 @@ equals the manifest. A hand-typed row count (1006) was caught and corrected to 1
 * *Why two snapshots by date cut-off:* gives a genuine "initial vs changed" dataset and two real
   MLflow runs where the second must beat the first through the gate (promotion lineage).
 
-### Step 5 — Docker & Docker Compose ✅ (≈75%)
+### Step 5 — Docker & Docker Compose
 
 * `Dockerfile` — `python:3.13-slim`, pinned requirements, non-root user, git-SHA label,
   `HEALTHCHECK` on `/health`; no state baked into the image.
@@ -301,7 +326,7 @@ restart and full rebuild → still `nvda-v1`, no retraining (state persisted).
 * *Why an MLflow server instead of a file store:* concurrent writers (agent + `make train`) and a UI
   for the evaluator.
 
-### Step 6 — Monitoring: Prometheus, Grafana, Alertmanager → Slack ✅ (≈85%)
+### Step 6 — Monitoring: Prometheus, Grafana, Alertmanager → Slack
 
 * `monitoring/prometheus/prometheus.yml` scrapes `app:8000/metrics` every 5 s.
 * `monitoring/prometheus/alert_rules.yml`: `NvdaDataValidationFailure`, `NvdaDriftDetected`,
@@ -338,12 +363,12 @@ on data ≤ as_of; leaky incumbents are excluded from the gate; fixed no-model t
 * *Why these alerts:* they map 1:1 to the failure modes the business cares about — bad data,
   drift, failed submissions, no model, service down, rejected candidate.
 
-### Step 7 — GitHub Actions CI/CD ✅ (≈90%)
+### Step 7 — GitHub Actions CI/CD
 `.github/workflows/ci.yml` on every push/PR: pinned deps → `pytest` (JUnit artifact) →
 `docker compose config` validation → Buildx build → on `main`/tags push to
 **GHCR `ghcr.io/usmanharoon1177/nvda-22i-1177`** tagged `sha-<short>`, `1.0.<run>`, `latest`
 (and `vX` on tags) with the built-in `GITHUB_TOKEN` (no registry secret in source) → smoke test of
-the published image. First run: test ✅, build+push ✅, smoke ❌ (upper-case owner in the image
+the published image. First run: test passed, build+push passed, smoke failed (upper-case owner in the image
 reference) → fixed with a lowercase image name.
 **Commits:** `ci: test, build and publish…`, `fix(ci): use lowercase GHCR image name…`
 
@@ -353,7 +378,7 @@ reference) → fixed with a lowercase image name.
 * *Why GHCR + `GITHUB_TOKEN`:* no registry secret stored anywhere; versioned tags (`1.0.<run>`,
   `sha-*`) make every deployment traceable to a commit.
 
-### Step 8 — Documentation & submission files ✅ (≈95%)
+### Step 8 — Documentation & submission files
 [DECISIONS.md](DECISIONS.md) (alternatives, policies, risks, debugging log),
 [prompts.jsonl](prompts.jsonl) (AI interaction log + reflection), [submission.json](submission.json),
 [challenge.md](challenge.md) (template for the in-lab exercise), this README. While writing this
@@ -364,26 +389,9 @@ match failed) although commits were made — the sections above were rewritten a
 * *Challenge:* a README edit silently failed while its commit succeeded. *Decision:* verify headings
   after every documentation change (now done for every step).
 
-### Step 9 — Public deployment on Azure (instructor access, ~14 days) ✅ (≈100%)
+### Step 9 — Public deployment on Azure (instructor access, ~14 days)
 
-**Public URLs** (VM `nvda-vm`, East Asia, static IP `104.208.84.213`):
-
-| What | URL |
-|---|---|
-| API health | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/health |
-| Readiness / model | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/ready · `/model` |
-| Agent status | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/agent/status |
-| Latest decision | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/prediction/latest |
-| **On-demand inference** | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/predict?as_of=2018-01-05 |
-| Metrics | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/metrics |
-| **Drift demo agent** (mock replay with shift) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8001/agent/status · `:8001/model` |
-| Grafana dashboard (anonymous viewer) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:3000 |
-| MLflow UI | http://nvda-22i-1177.eastasia.cloudapp.azure.com:5000 |
-| Prometheus (targets, alerts) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:9090 |
-| Alertmanager | http://nvda-22i-1177.eastasia.cloudapp.azure.com:9093 |
-
-`/predict` never submits anything; `in_sample: true` warns when the requested date lies inside the
-model's training window, and `actual_direction` shows the realised outcome when known.
+Public URLs: see [Live deployment](#live-deployment-for-the-instructor) at the top of this README.
 
 **How it was deployed:** `deploy/azure/cloud-init.yaml` installs Docker/Compose, clones this
 repository and downloads DVC snapshot v2 anonymously (SHA-256 verified); `.env` (Slack webhook,
@@ -467,22 +475,22 @@ unsafe data. Simulated research service — not investment advice, no guarantee 
 ## Gap review against the lab README
 | Requirement | Status |
 |---|---|
-| Required files (README, PLAN, DECISIONS, compose, .env.example, Dockerfile, workflows, DVC, src/tests, monitoring, evidence, prompts.jsonl, submission.json) | ✅ |
-| Initial plan + evolution in Git history | ✅ PLAN.md first commit + evolution entries |
-| DVC initial + changed snapshot, hashes, accessible storage | ✅ tags data-v1/data-v2, public Azure remote, clean-clone pull verified |
-| MLflow initial + subsequent runs, deployed model, promotion record | ✅ v1→v2 runs, registry records, manifest |
-| Endpoints + required metrics | ✅ `tests/test_api.py` |
-| Compose boot, persistence, env config, offline/replay switch | ✅ restart/rebuild persistence verified |
-| CI tests + build + versioned GHCR publish, no registry secrets | ✅ Actions green; `GITHUB_TOKEN` only; tags `1.0.1…1.0.7`, `sha-*`, `latest` |
-| Agent tools, traces, idempotent authenticated submission, central evidence | ✅ mock replay + e2e tests |
-| Drift → automatic retrain → gate → promote / reject / fallback | ✅ demo + tests |
-| Alertmanager → Slack real delivery | ✅ 2 alerts delivered |
-| Tests: data quality, leakage, contract, duplicates, promotion/fallback | ✅ 60 tests |
-| `challenge.md` individualized exercise | ⚠ template — fill in during the lab |
-| Slack screenshot file | ✅ `evidence/slack_alert.png` (FIRING + RESOLVED) |
-| GHCR package visibility | ✅ public — `docker pull ghcr.io/usmanharoon1177/nvda-22i-1177:latest` works anonymously |
-| Public URL for the instructor (~14 days) | ✅ Step 9 |
-| Kubernetes bonus | ✖ not attempted (Docker Desktop Kubernetes unstable here; optional) |
+| Required files (README, PLAN, DECISIONS, compose, .env.example, Dockerfile, workflows, DVC, src/tests, monitoring, evidence, prompts.jsonl, submission.json) | Done: |
+| Initial plan + evolution in Git history | Done: PLAN.md first commit + evolution entries |
+| DVC initial + changed snapshot, hashes, accessible storage | Done: tags data-v1/data-v2, public Azure remote, clean-clone pull verified |
+| MLflow initial + subsequent runs, deployed model, promotion record | Done: v1→v2 runs, registry records, manifest |
+| Endpoints + required metrics | Done: `tests/test_api.py` |
+| Compose boot, persistence, env config, offline/replay switch | Done: restart/rebuild persistence verified |
+| CI tests + build + versioned GHCR publish, no registry secrets | Done: Actions green; `GITHUB_TOKEN` only; tags `1.0.1…1.0.7`, `sha-*`, `latest` |
+| Agent tools, traces, idempotent authenticated submission, central evidence | Done: mock replay + e2e tests |
+| Drift → automatic retrain → gate → promote / reject / fallback | Done: demo + tests |
+| Alertmanager → Slack real delivery | Done: 2 alerts delivered |
+| Tests: data quality, leakage, contract, duplicates, promotion/fallback | Done: 60 tests |
+| `challenge.md` individualized exercise | Pending: template — fill in during the lab |
+| Slack screenshot file | Done: `evidence/slack_alert.png` (FIRING + RESOLVED) |
+| GHCR package visibility | Done: public — `docker pull ghcr.io/usmanharoon1177/nvda-22i-1177:latest` works anonymously |
+| Public URL for the instructor (~14 days) | Done: Step 9 |
+| Kubernetes bonus | Not attempted (Docker Desktop Kubernetes unstable here; optional) |
 
 ## Quick start
 ```bash
