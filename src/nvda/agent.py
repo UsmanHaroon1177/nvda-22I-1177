@@ -57,13 +57,14 @@ def parse_ts(s: str | None) -> float | None:
 
 class Agent:
     def __init__(self, settings: Settings, client: MarketClient | None = None,
-                 sleep=time.sleep, clock=time.time):
+                 sleep=None, clock=time.time):
         self.s = settings
         settings.ensure_dirs()
         self.registry = Registry(settings.state_path)
         self.evidence = Evidence(settings.evidence_path, settings.roll_no)
         self.client = client
-        self.sleep = sleep
+        # default sleep wakes up early when stop() is called, so a connection switch is fast
+        self.sleep = sleep or (lambda seconds: self._stop.wait(seconds))
         self.clock = clock
         self.replay = settings.data_mode == "replay"
         self.state_file = settings.state_path / "agent_state.json"
@@ -601,7 +602,7 @@ class Agent:
 
     # ================================================================ evidence delivery
     def _evidence_loop(self) -> None:
-        while True:
+        while not self._stop.is_set():   # stops when the connection is switched from the web pop-up
             self.deliver_evidence_once()
             if self.evidence_deadline and self.clock() > self.evidence_deadline:
                 return
