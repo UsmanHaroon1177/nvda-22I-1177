@@ -1,0 +1,20 @@
+# The Slack webhook is NOT stored here: the container entrypoint writes $SLACK_WEBHOOK_URL
+# (from the git-ignored .env) to /tmp/slack_url at start-up.
+route:
+  receiver: slack
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 2h
+
+receivers:
+  - name: slack
+    slack_configs:
+      - api_url_file: /tmp/slack_url
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} (roll 22I-1177)'
+        text: >-
+          {{ range .Alerts }}*{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          severity: {{ .Labels.severity }} | started: {{ .StartsAt }}
+          {{ end }}
