@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets — never commit real credentials
+.env
+*.secret
+monitoring/alertmanager/slack_url
+
+# Local tooling
+.claude/
+.vscode/
+.idea/
+
+# Runtime state (lives in Docker named volumes)
+/state/
+/mlruns/
+/mlartifacts/
+/evidence/runtime/
+
+# Large data is versioned with DVC, not Git
+/data/raw/all_stocks_5yr.csv
