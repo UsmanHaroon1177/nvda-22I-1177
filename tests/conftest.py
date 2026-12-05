@@ -1,4 +1,6 @@
 import os
+import tempfile
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -6,6 +8,9 @@ import pytest
 
 # MLflow 3 only accepts the local file store (used by tests) when explicitly allowed.
 os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
+# Tests must never write to the deployment's MLflow server (the container sets
+# MLFLOW_TRACKING_URI=http://mlflow:5000): force a throwaway local store.
+os.environ["MLFLOW_TRACKING_URI"] = (Path(tempfile.gettempdir()) / "nvda-test-mlruns").as_uri()
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
 
