@@ -1,0 +1,7 @@
+[core]
+    remote = azure
+    autostage = true
+['remote "azure"']
+    url = azure://dvcstore/nvda
+    account_name = nvda22i1177dvc
+    allow_anonymous_login = true
