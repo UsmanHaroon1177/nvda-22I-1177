@@ -154,6 +154,12 @@ services:
       MOCK_OPEN_S: ${MOCK_OPEN_S:-20}
       MOCK_CLOSED_S: ${MOCK_CLOSED_S:-5}
       MOCK_WAITING_S: ${MOCK_WAITING_S:-20}
+    # the image's default healthcheck probes :8000 (the app); the mock listens on :9000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 9000), 3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     ports:
       - "9000:9000"
     volumes:
