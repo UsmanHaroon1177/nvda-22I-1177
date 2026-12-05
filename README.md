@@ -13,7 +13,7 @@ automatically behind a fixed quality gate.
 | Stock | NVIDIA (NVDA) only |
 | Development data | `data/raw/all_stocks_5yr.csv` → NVDA rows 2013-02-08 … 2018-02-07 (1,259 sessions) |
 | Model | L2 logistic regression, signal shrunk onto the causal 60-label base rate |
-| Status | 🚧 being built step by step — see the implementation log below |
+| Status | 🚧 being built step by step — see the implementation log below (≈50%) |
 
 ---
 
@@ -104,8 +104,70 @@ blocked retraining with <300 labels, training cutoff ≤ as_of, real MLflow run 
 **Commits:** `feat(model)…`, `test(leakage): walk-forward…`, `feat(registry)…`,
 `feat(training)…`, `build: pin mlflow-skinny…`, `test(lifecycle)…`, `docs(plan)…`
 
-### Step 3 — Agent, REST API, mock instructor API ⏳ next
-### Step 4 — DVC on Azure Blob (snapshot v1 → v2) ⏳
+### Step 2b — Data pitfall fix: dev CSV ends 2018, replay may start years later ✅
+The development file ends on **2018-02-07** and is small (1,259 NVDA sessions); the instructor's
+replay can continue from a much later date (≈2020–2021) and possibly on a split-adjusted basis.
+Stitching 2018 rows onto 2021 rows would create one fake giant "return" that corrupts features,
+drift statistics and retraining. `scale_consistent()` now refuses to bridge a calendar gap
+> 10 days or a different price basis; the replay snapshot then becomes the whole history and the
+agent immediately retrains on it during the WAITING warm-up (`RETRAIN_REQUESTED: warmup_rebase`),
+still behind the quality gate. Tests: `test_merge_history_does_not_bridge_multi_year_gap`,
+`test_replay_starting_years_after_dev_csv_rebases_and_retrains`.
+Commit: `fix(data): never bridge multi-year gaps…`
+
+### Step 3 — Agent, REST API, mock instructor API ✅ (≈50%)
+
+**What was done**
+1. **Drift & bias** (`src/nvda/drift.py`): two-sample Kolmogorov–Smirnov tests, last 20
+   valid sessions vs the 250 before them, on log return (price behaviour), |log return|
+   (volatility) and log volume. Drift if p < 0.0033 (α = 0.01 Bonferroni-corrected for 3 tests).
+   Bias: Brier of matured predictions (last ≤20, needs ≥10) vs the baseline on the same
+   outcomes; alert if worse by > 0.05. Malformed rows are removed by validation first, so bad
+   data is never mistaken for drift.
+2. **Evidence store** (`src/nvda/evidence.py`): `predictions.jsonl` (one line per POST attempt,
+   incl. failures), `agent_events.jsonl` (every tool call), `agent_receipts.jsonl`,
+   `decisions/<session>/<event>.json` (exact payload saved **before** sending, receipt attached
+   after), write-once raw `snapshots/`, and an `outbox/` for central evidence delivery.
+3. **Market client** (`src/nvda/client.py`): bearer token on every request, never logged;
+   classifies transport/429/5xx as transient vs 401/403/409/413/422 as non-retryable.
+4. **Agent** (`src/nvda/agent.py`) — decision policy per OPEN event:
+   `FETCH → (verify session/event/as_of match, else discard & re-poll) → VALIDATE (archive raw,
+   merge valid rows) → settle matured labels → DRIFT_CHECK → [RETRAIN_REQUESTED in background
+   thread] → PREDICT | ABSTAIN → SUBMIT`.
+   * Exactly one accepted decision per event: repeated polls and restarts reuse the stored
+     decision; a lost receipt is recovered by re-sending the **identical** payload (HTTP 200).
+   * Transient failures retried with back-off / `Retry-After` until 3 s before the deadline.
+   * Abstains only for `INVALID_DATA` (as-of bar unsafe), `INSUFFICIENT_DATA`, `MODEL_UNAVAILABLE`.
+   * New actionable alert = drift rising edge, or still active after 10 events → retraining.
+     Too few labels → `TRAIN: BLOCKED_INSUFFICIENT_DATA`, remembered and resumed automatically.
+   * Retraining runs in a thread, so polling and submission never wait for it.
+   * Phases: WAITING (warm-up fetch, model ready), OPEN, CLOSED (only identical-retry receipt
+     recovery), FINISHED (final bar settles labels, evidence delivery continues to the cutoff).
+   * Agent states: `STARTING, BOOTSTRAPPING, OFFLINE_READY, WAITING, PROCESSING, SUBMITTED,
+     ABSTAINED, CLOSED, FINISHED, ERROR, CONFIG_ERROR`.
+5. **REST API** (`src/nvda/api.py`, port 8000): `/health`, `/ready` (503 until a model is
+   loaded), `/prediction/latest` (404 before first attempt), `/metrics`, `/agent/status`, plus
+   `/model` (serving version, previous versions, promotion records). Starting the app starts
+   the agent automatically — no manual command in either mode.
+6. **Metrics** (`src/nvda/metrics.py`): all six required names plus drift statistic/p-value per
+   series, bias, matured Brier (model vs baseline), model info, promotions, blocked retrains,
+   retrain-in-progress, submission attempts by class, evidence delivered/failed/pending, agent state.
+7. **Mock instructor API** (`src/nvda/mock_server.py`) built from the contract: auth, phases,
+   deadlines, idempotent predictions (201 / identical 200 / conflicting 409), schema checks (422),
+   agent-events endpoint, plus scenarios `clean`, `shift` (returns ×4, volume ×3) and `malformed`
+   (null close on the as-of bar + duplicate date) and injectable 503s. Development only.
+
+**Verification:** `pytest` → 57 passed, including end-to-end replays against the mock:
+one accepted prediction per event, no resubmission on repeated poll or restart, lost-receipt
+recovery, 503→503→201 retry with identical payload, INVALID_DATA abstention with raw snapshot
+preserved, drift → retrain → quality check → promote/reject, central evidence receipts,
+offline mode without network, replay rejecting missing credentials.
+
+**Commits:** `feat(drift)…`, `feat(evidence)…`, `feat(client)…`, `feat(metrics)…`,
+`feat(agent)…`, `feat(api)…`, `feat(mock)…`, `test(agent)…`, `test(api)…`
+
+### Step 4 — DVC on Azure Blob (snapshot v1 → v2) ⏳ next
+
 ### Step 5 — Docker & Compose ⏳
 ### Step 6 — Prometheus, Grafana, Alertmanager → Slack ⏳
 ### Step 7 — GitHub Actions CI/CD + GHCR ⏳
