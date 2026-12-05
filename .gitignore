@@ -25,3 +25,4 @@ monitoring/alertmanager/slack_url
 # Large data is versioned with DVC, not Git
 /data/raw/all_stocks_5yr.csv
 /mlruns
+/data/demo/
