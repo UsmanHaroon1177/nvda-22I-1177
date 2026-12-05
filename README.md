@@ -357,7 +357,7 @@ unsafe data. Simulated research service — not investment advice, no guarantee 
 | Alertmanager → Slack real delivery | ✅ 2 alerts delivered |
 | Tests: data quality, leakage, contract, duplicates, promotion/fallback | ✅ 60 tests |
 | `challenge.md` individualized exercise | ⚠ template — fill in during the lab |
-| Slack screenshot file | ⚠ add `evidence/slack_alert.png` |
+| Slack screenshot file | ✅ `evidence/slack_alert.png` (FIRING + RESOLVED) |
 | GHCR package visibility | ⚠ set the package to **public** (GitHub → Packages) so the evaluator can pull |
 | Kubernetes bonus | ✖ not attempted (Docker Desktop Kubernetes unstable here; optional) |
 
