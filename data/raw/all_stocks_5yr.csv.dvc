@@ -1,0 +1,5 @@
+outs:
+- md5: 6d2f3f2529cf6d8b443c8f4beee5638b
+  size: 29580549
+  hash: md5
+  path: all_stocks_5yr.csv
