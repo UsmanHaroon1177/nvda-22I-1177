@@ -105,7 +105,28 @@ receipt. Evidence delivery runs in its own thread and never delays predictions.
 9. **Git Bash rewrote container paths** (`/state/x` → `C:/Program Files/Git/state/x`) → `MSYS_NO_PATHCONV=1`; initial misdiagnosis ("gate rejected bootstrap") was checked and disproved by running the gate on both CSVs (both promoted).
 10. **CI smoke test** failed on an upper-case GHCR repository name → lowercase image name.
 
-## 10. Commercial limitations
+## 11. Evaluator connection pop-up (runtime replay switch)
+**Decision:** the home page (`GET /`) opens a pop-up where the evaluator enters their market API
+base URL, bearer token and (optionally) session id. `POST /config/replay` switches the running
+agent to replay mode without SSH or a redeploy.
+
+**Justification and safeguards**
+* The evaluator has no SSH access to the VM, so the `.env` switch alone would need the student to
+  apply it; the pop-up lets them test against their own server at any time. The `.env` path is
+  unchanged and still takes priority (if `DATA_MODE=replay` is set in the environment, it is used).
+* The connection is checked first (`GET /v1/session` with the token): unreachable server (502),
+  rejected token (400), session mismatch (400) and invalid URL (422) leave the running agent untouched.
+* The session id may be left empty: the id the server reports is used, which avoids typing errors.
+* The token is stored only in the state volume (`replay_config.json`, mode 600) and is never returned
+  by any endpoint or written to logs. The connection survives container restarts.
+* The first connection is open (the service is public by design); **changing or disconnecting an
+  active connection requires its current token** (constant-time comparison), so a random visitor
+  cannot redirect or stop the evaluator's run.
+* Only the connection can change. Drift and gate thresholds stay frozen in `config.py`.
+* The switch stops the old agent (its sleeps wake immediately) and waits for it to exit before the
+  new one starts, so two listeners never submit at once (409 BUSY if it is mid-submission).
+
+## 12. Commercial limitations
 Probabilities are close to the base rate by design; the measured edge is small (+0.6 % Brier
 skill out of sample) and may vanish in new regimes. Daily bars only, one stock, no news or
 fundamentals. Not investment advice; no guarantee of returns; data availability and quality

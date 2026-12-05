@@ -21,6 +21,10 @@ automatically behind a fixed quality gate.
 
 VM `nvda-vm`, Azure East Asia, static IP `104.208.84.213`, running until about 2026-12-19.
 
+**Start here:** http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/ opens a pop-up where you can
+enter your market API URL, token and session id. The running service then replays against your
+server and submits its predictions there (see [Replay day](#replay-day-no-source-changes)).
+
 | What | URL |
 |---|---|
 | API health | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/health |
@@ -445,11 +449,24 @@ the DVC storage).
 | `GET /metrics` | Prometheus exposition (6 required metrics + operational extras) |
 | `GET /agent/status` | `{roll_no,last_event_id,state,last_action,model_version,drift_detected,last_receipt_id,…}` |
 | `GET /model` | serving/previous versions and promotion records |
+| `GET /predict?as_of=YYYY-MM-DD` | on-demand inference for one date (never submitted) |
+| `GET /` | home page with status, links and the connection pop-up |
+| `GET /config/replay` | current mode, API URL and session (token never shown) |
+| `POST /config/replay` | `{market_api_url, market_api_token, session_id?, current_token?}`: checks the server, then switches the agent to replay |
+| `POST /config/offline` | `{current_token}`: disconnect and return to offline mode |
 
 Agent `state`: `STARTING, BOOTSTRAPPING, OFFLINE_READY, WAITING, PROCESSING, SUBMITTED, ABSTAINED,
 CLOSED, FINISHED, ERROR, CONFIG_ERROR`; `last_action` uses the contract action enum.
 
 ## Replay day (no source changes)
+**From the browser (evaluator):** open http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/.
+A pop-up asks for the API base URL (without `/v1`), the bearer token and optionally the session id.
+On **Connect** the service checks `GET /v1/session` with that token and, if it answers, switches the
+running agent to replay: it warms up, predicts and submits every event to that server. The badge in
+the top right shows `replay: connected`; reopening the pop-up with the current token allows changing
+or disconnecting. Details and safeguards: DECISIONS.md §11.
+
+**From `.env` (student):**
 1. In `.env`: `DATA_MODE=replay`, `MARKET_API_URL`, `MARKET_API_TOKEN`, `SESSION_ID` (and the
    instructor CSV at `./data/nvda.csv` if supplied).
 2. `docker compose up --build -d` — the listener starts automatically, warms up, retrains on the

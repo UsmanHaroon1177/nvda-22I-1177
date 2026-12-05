@@ -63,3 +63,9 @@ tests opt in with MLFLOW_ALLOW_FILE_STORE=true.
 Planned "accessible DVC storage" became Azure Blob (student subscription). Region policy forced
 eastasia; an extra anonymous HTTPS remote was added after a fresh-clone pull test showed the
 azure remote used the local CLI identity. Snapshots tagged `data-v1` / `data-v2`.
+
+### Evolution 5 — evaluator connects from the browser
+The public deployment had no way for the evaluator to point it at their own replay server without
+SSH. Added a home page with a connection pop-up (`GET /`, `POST /config/replay`,
+`POST /config/offline`), validated against `GET /v1/session` before switching, persisted in the
+state volume, token never echoed, changes to an active connection need its token (DECISIONS.md §11).
