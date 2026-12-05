@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVDA Market Intelligence - 22I-1177</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#5d6678; --line:#dde1e8; --accent:#2457c5; --ok:#1d7a46; --bad:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:18px 24px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:19px; margin:0; }
+  header p { margin:2px 0 0; color:var(--muted); font-size:13px; }
+  main { max-width:980px; margin:0 auto; padding:22px 24px 40px; display:grid; gap:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+  .kv span { display:block; color:var(--muted); font-size:12px; }
+  .kv b { font-size:15px; word-break:break-all; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td { padding:7px 4px; border-top:1px solid var(--line); }
+  td:first-child { color:var(--muted); width:42%; }
+  a { color:var(--accent); }
+  button { font:inherit; border-radius:7px; padding:8px 14px; cursor:pointer; border:1px solid var(--accent); background:var(--accent); color:#fff; }
+  button.secondary { background:#fff; color:var(--accent); }
+  .badge { display:inline-block; padding:2px 9px; border-radius:99px; font-size:12px; font-weight:600; background:#eef1f6; color:var(--muted); }
+  .badge.replay { background:#e5f4ea; color:var(--ok); }
+  dialog { border:none; border-radius:12px; padding:0; width:min(520px,94vw); box-shadow:0 18px 50px rgba(0,0,0,.25); }
+  dialog::backdrop { background:rgba(20,25,35,.45); }
+  .dlg { padding:22px 24px; }
+  .dlg h2 { margin:0 0 4px; font-size:18px; }
+  .dlg p.hint { margin:0 0 16px; color:var(--muted); font-size:13px; }
+  label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
+  label small { font-weight:400; color:var(--muted); }
+  input { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:7px; }
+  input:focus { outline:2px solid #c9d7f5; border-color:var(--accent); }
+  .actions { display:flex; gap:10px; justify-content:flex-end; margin-top:18px; }
+  .msg { margin-top:12px; font-size:13px; min-height:1.2em; }
+  .msg.err { color:var(--bad); } .msg.ok { color:var(--ok); }
+  pre { background:#f3f5f8; border-radius:7px; padding:10px; overflow:auto; font-size:12px; margin:0; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>NVDA Market Intelligence</h1>
+    <p>Roll 22I-1177 - next-session direction service with drift detection and automatic retraining</p>
+  </div>
+  <div><span id="modeBadge" class="badge">loading</span> <button id="openBtn">Connect to your market API</button></div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Agent status</h2>
+    <div class="grid" id="status"></div>
+  </section>
+
+  <section class="card">
+    <h2>Latest decision</h2>
+    <pre id="latest">loading</pre>
+  </section>
+
+  <section class="card">
+    <h2>Links</h2>
+    <table id="links"></table>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form class="dlg" id="form" method="dialog">
+    <h2>Connect to your market API</h2>
+    <p class="hint">Enter your replay server. The service checks <code>GET /v1/session</code> with your token,
+      then switches the running agent to replay mode: it polls your server, predicts and submits to it.
+      The token is stored on this server only and is never shown again.</p>
+    <label>API base URL <small>(without /v1)</small></label>
+    <input name="market_api_url" type="url" placeholder="https://your-server.example.com" required>
+    <label>Bearer token</label>
+    <input name="market_api_token" type="password" autocomplete="off" required>
+    <label>Session ID <small>(leave empty to use the one your server reports)</small></label>
+    <input name="session_id" placeholder="e.g. lab-replay-01">
+    <div id="curWrap" hidden>
+      <label>Current token <small>(a connection is already active; required to change it)</small></label>
+      <input name="current_token" type="password" autocomplete="off">
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="actions">
+      <button type="button" class="secondary" id="resetBtn" hidden>Disconnect (offline)</button>
+      <button type="button" class="secondary" id="closeBtn">Close</button>
+      <button type="submit" id="saveBtn">Connect</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const base = location.protocol + "//" + location.hostname;
+let cfg = null;
+
+function kv(label, value) {
+  const d = document.createElement("div"); d.className = "kv";
+  const s = document.createElement("span"); s.textContent = label;
+  const b = document.createElement("b"); b.textContent = value === null || value === undefined ? "-" : String(value);
+  d.append(s, b); return d;
+}
+
+function renderLinks() {
+  const rows = [
+    ["On-demand inference", location.origin + "/predict"],
+    ["Agent status", location.origin + "/agent/status"],
+    ["Latest decision", location.origin + "/prediction/latest"],
+    ["Serving model", location.origin + "/model"],
+    ["Prometheus metrics", location.origin + "/metrics"],
+    ["API docs", location.origin + "/docs"],
+    ["Grafana dashboard", base + ":3000"],
+    ["MLflow", base + ":5000"],
+    ["Prometheus", base + ":9090"],
+    ["Alertmanager", base + ":9093"],
+    ["Drift demo agent", base + ":8001/agent/status"],
+  ];
+  const t = $("links"); t.textContent = "";
+  for (const [name, url] of rows) {
+    const tr = t.insertRow(); tr.insertCell().textContent = name;
+    const a = document.createElement("a"); a.href = url; a.textContent = url; a.target = "_blank";
+    tr.insertCell().append(a);
+  }
+}
+
+async function refresh() {
+  try {
+    const [st, c, lp] = await Promise.all([
+      fetch("/agent/status").then(r => r.json()),
+      fetch("/config/replay").then(r => r.json()),
+      fetch("/prediction/latest").then(r => r.ok ? r.json() : null),
+    ]);
+    cfg = c;
+    const g = $("status"); g.textContent = "";
+    g.append(kv("Mode", st.mode), kv("State", st.state), kv("Serving model", st.model_version),
+             kv("Drift detected", st.drift_detected), kv("Last event", st.last_event_id),
+             kv("Last receipt", st.last_receipt_id), kv("Connected API", c.market_api_url),
+             kv("Session", c.session_id));
+    const badge = $("modeBadge");
+    badge.textContent = c.mode === "replay" ? "replay: connected" : "offline";
+    badge.className = "badge" + (c.mode === "replay" ? " replay" : "");
+    $("curWrap").hidden = !c.token_set; $("resetBtn").hidden = !c.token_set;
+    $("latest").textContent = lp ? JSON.stringify(lp, null, 2) : "No decision yet.";
+  } catch (e) { $("latest").textContent = "Could not load status: " + e; }
+}
+
+function openDialog() {
+  $("msg").textContent = ""; $("msg").className = "msg";
+  if (cfg && cfg.market_api_url) $("form").market_api_url.value = cfg.market_api_url;
+  if (cfg && cfg.session_id) $("form").session_id.value = cfg.session_id;
+  $("dlg").showModal();
+}
+
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  return [r.ok, j];
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target, m = $("msg");
+  m.className = "msg"; m.textContent = "Checking your server...";
+  $("saveBtn").disabled = true;
+  const [ok, j] = await post("/config/replay", {
+    market_api_url: f.market_api_url.value, market_api_token: f.market_api_token.value,
+    session_id: f.session_id.value, current_token: f.current_token.value});
+  $("saveBtn").disabled = false;
+  if (ok) {
+    m.className = "msg ok";
+    m.textContent = "Connected to session " + j.session_id + ". The agent is now polling your server.";
+    f.market_api_token.value = ""; f.current_token.value = "";
+    sessionStorage.setItem("nvda-dialog-seen", "1");
+    refresh(); setTimeout(() => $("dlg").close(), 1800);
+  } else {
+    m.className = "msg err"; m.textContent = (j.error_code || "ERROR") + ": " + (j.message || "request failed");
+  }
+});
+
+$("resetBtn").addEventListener("click", async () => {
+  const m = $("msg");
+  const [ok, j] = await post("/config/offline", {current_token: $("form").current_token.value});
+  m.className = ok ? "msg ok" : "msg err";
+  m.textContent = ok ? "Disconnected. The service is back in offline mode." : (j.message || "failed");
+  refresh();
+});
+
+$("closeBtn").addEventListener("click", () => { sessionStorage.setItem("nvda-dialog-seen", "1"); $("dlg").close(); });
+$("openBtn").addEventListener("click", openDialog);
+
+renderLinks();
+refresh().then(() => {
+  if (cfg && cfg.mode !== "replay" && !sessionStorage.getItem("nvda-dialog-seen")) openDialog();
+});
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>

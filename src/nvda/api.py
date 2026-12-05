@@ -3,16 +3,20 @@ offline mode bootstraps the model and produces a local decision; replay mode sta
 authenticated polling listener. No manual commands are needed in either mode."""
 from __future__ import annotations
 
+import hmac
 import logging
 import threading
 from contextlib import asynccontextmanager
+import dataclasses
 from datetime import date
+from pathlib import Path
 
-from fastapi import FastAPI, Response
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from . import metrics as MX
+from . import runtime_config
 from .agent import Agent
 from .client import MarketClient
 from .config import Settings
@@ -23,24 +27,39 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("nvda.api")
 
 
-def create_app(settings: Settings | None = None, agent: Agent | None = None, start_agent: bool = True) -> FastAPI:
+def create_app(settings: Settings | None = None, agent: Agent | None = None, start_agent: bool = True,
+               client_factory=MarketClient) -> FastAPI:
     settings = settings or Settings.from_env()
+    source = "env" if settings.data_mode == "replay" else "none"
+    if agent is None and settings.data_mode != "replay":
+        saved = runtime_config.load(settings)       # connection entered earlier in the web pop-up
+        if saved:
+            settings = runtime_config.apply(settings, saved)
+            source = "web"
+    switch_lock = threading.Lock()
+
+    def build_agent(s: Settings) -> Agent:
+        client = None
+        if s.data_mode == "replay" and s.market_api_url and s.market_api_token:
+            client = client_factory(s.market_api_url, s.market_api_token)
+        return Agent(s, client)
+
+    def start(app: FastAPI, a: Agent) -> None:
+        app.state.agent = a
+        app.state.agent_thread = None
+        if start_agent and a.s.agent_enabled:
+            t = threading.Thread(target=a.run, name="agent", daemon=True)
+            t.start()
+            app.state.agent_thread = t
+            log.info("agent started in %s mode (roll %s)", a.s.data_mode, a.s.roll_no)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        a = agent
-        if a is None:
-            client = None
-            if settings.data_mode == "replay" and settings.market_api_url and settings.market_api_token:
-                client = MarketClient(settings.market_api_url, settings.market_api_token)
-            a = Agent(settings, client)
-        app.state.agent = a
-        if start_agent and settings.agent_enabled:
-            t = threading.Thread(target=a.run, name="agent", daemon=True)
-            t.start()
-            log.info("agent started in %s mode (roll %s)", settings.data_mode, settings.roll_no)
+        app.state.settings = settings
+        app.state.config_source = source
+        start(app, agent or build_agent(settings))
         yield
-        a.stop()
+        app.state.agent.stop()
 
     app = FastAPI(title="NVDA Market Intelligence", version="1.0.0", lifespan=lifespan)
 
@@ -117,11 +136,111 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
                 "in_sample": bool(trained_through and trained_through > as_of),
                 "actual_direction": actual, "submitted": False}
 
+    # ------------------------------------------------------------ evaluator connection pop-up
+    @app.get("/", response_class=HTMLResponse)
+    def home():
+        return HTMLResponse(LANDING_PAGE)
+
+    @app.get("/config/replay")
+    def get_replay_config():
+        return runtime_config.public_view(app.state.settings, app.state.config_source)
+
+    def _authorised(body: dict) -> bool:
+        """The first connection is open; changing an active one needs its current token."""
+        cur: Settings = app.state.settings
+        if cur.data_mode != "replay" or not cur.market_api_token:
+            return True
+        given = str(body.get("current_token") or "")
+        return hmac.compare_digest(given.encode(), cur.market_api_token.encode())
+
+    def _switch(new: Settings, source: str) -> JSONResponse | None:
+        old: Agent = app.state.agent
+        old.stop()
+        th = getattr(app.state, "agent_thread", None)
+        if th is not None:
+            th.join(timeout=30)
+            if th.is_alive():
+                return JSONResponse({"error_code": "BUSY", "message": "the agent is finishing a submission; "
+                                     "try again in a few seconds"}, status_code=409)
+        app.state.settings = new
+        app.state.config_source = source
+        start(app, build_agent(new))
+        return None
+
+    @app.post("/config/replay")
+    async def set_replay_config(request: Request):
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return JSONResponse({"error_code": "INVALID_BODY", "message": "send a JSON object"}, status_code=422)
+        url = str(body.get("market_api_url") or "").strip().rstrip("/")
+        if url.endswith("/v1"):
+            url = url[:-3]
+        token = str(body.get("market_api_token") or "").strip()
+        session_id = str(body.get("session_id") or "").strip()
+        if not runtime_config.valid_url(url) or not token:
+            return JSONResponse({"error_code": "INVALID_CONFIG", "message": "API base URL (http/https) and "
+                                 "token are required"}, status_code=422)
+        if not _authorised(body):
+            return JSONResponse({"error_code": "FORBIDDEN", "message": "a connection is already active; "
+                                 "enter its current token to change it"}, status_code=403)
+        probe = client_factory(url, token).session()          # check before switching
+        if probe.status is None:
+            return JSONResponse({"error_code": "UNREACHABLE", "message": f"cannot reach {url}/v1/session: "
+                                 f"{probe.error}"}, status_code=502)
+        if probe.status in (401, 403):
+            return JSONResponse({"error_code": "TOKEN_REJECTED", "message": f"{url} rejected the token "
+                                 f"(HTTP {probe.status})"}, status_code=400)
+        if not probe.ok or not isinstance(probe.body, dict):
+            return JSONResponse({"error_code": "SESSION_ERROR", "message": f"GET /v1/session returned "
+                                 f"{probe.error or probe.status}"}, status_code=400)
+        server_session = probe.body.get("session_id")
+        if not session_id:
+            session_id = str(server_session or "")
+        if not session_id:
+            return JSONResponse({"error_code": "INVALID_CONFIG", "message": "session id missing and the "
+                                 "server did not report one"}, status_code=422)
+        if server_session and server_session != session_id:
+            return JSONResponse({"error_code": "SESSION_MISMATCH", "message": f"server reports session "
+                                 f"{server_session!r}, not {session_id!r}"}, status_code=400)
+        with switch_lock:
+            cfg = {"market_api_url": url, "market_api_token": token, "session_id": session_id}
+            new = runtime_config.apply(app.state.settings, cfg)
+            busy = _switch(new, "web")
+            if busy:
+                return busy
+            runtime_config.save(new, cfg)
+        log.info("replay connection switched from the web pop-up to %s (session %s)", url, session_id)
+        return {"connected": True, "session": {k: probe.body.get(k) for k in ("session_id", "phase", "event_id")},
+                **runtime_config.public_view(app.state.settings, "web")}
+
+    @app.post("/config/offline")
+    async def reset_to_offline(request: Request):
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        if not isinstance(body, dict) or not _authorised(body):
+            return JSONResponse({"error_code": "FORBIDDEN", "message": "enter the current token"}, status_code=403)
+        with switch_lock:
+            new = dataclasses.replace(app.state.settings, data_mode="offline", market_api_url=None,
+                                      market_api_token=None, session_id=None)
+            busy = _switch(new, "none")
+            if busy:
+                return busy
+            runtime_config.clear(new)
+        return runtime_config.public_view(app.state.settings, "none")
+
     @app.get("/metrics")
     def metrics():
         return Response(generate_latest(MX.REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
     return app
+
+
+LANDING_PAGE = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
 
 def main() -> None:  # pragma: no cover
