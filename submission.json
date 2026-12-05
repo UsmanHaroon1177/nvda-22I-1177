@@ -10,7 +10,7 @@
   "prompt_log_path": "prompts.jsonl",
   "model_manifest_path": "evidence/model_manifest.json",
   "ci_workflow_path": ".github/workflows/ci.yml",
-  "deployed_commit_sha": "f43b6133364844b4a090161340323e880ec8a8e4",
-  "deployed_image": "ghcr.io/usmanharoon1177/nvda-22i-1177:sha-f43b613",
+  "deployed_commit_sha": "c42b9e5bde5f758fa0a371e81caf1a3f9f8f5a94",
+  "deployed_image": "ghcr.io/usmanharoon1177/nvda-22i-1177:sha-c42b9e5",
   "live_url": "http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/"
 }

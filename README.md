@@ -21,7 +21,7 @@ automatically behind a fixed quality gate.
 
 VM `nvda-vm`, Azure East Asia, static IP `104.208.84.213`, running until about 2026-12-19.
 
-Deployed commit: `f43b6133364844b4a090161340323e880ec8a8e4` (image `ghcr.io/usmanharoon1177/nvda-22i-1177:sha-f43b613`).
+Deployed commit: `c42b9e5bde5f758fa0a371e81caf1a3f9f8f5a94` (image `ghcr.io/usmanharoon1177/nvda-22i-1177:sha-c42b9e5`).
 
 **Start here:** http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/ opens a pop-up where you can
 enter your market API URL, token and session id. The running service then replays against your
