@@ -13,7 +13,7 @@ automatically behind a fixed quality gate.
 | Stock | NVIDIA (NVDA) only |
 | Development data | `data/raw/all_stocks_5yr.csv` → NVDA rows 2013-02-08 … 2018-02-07 (1,259 sessions) |
 | Model | L2 logistic regression, signal shrunk onto the causal 60-label base rate |
-| Status | ✅ all 8 steps implemented (≈98%) — only the in-lab `challenge.md` remains |
+| Status | ✅ all 8 steps implemented (≈99%) — live at http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000 · only the in-lab `challenge.md` remains |
 
 ---
 
@@ -65,6 +65,18 @@ Historical UP rate 54.05%. Prices are unadjusted (≈$12 → $247; no split insi
 `chore: enforce LF line endings…`, `feat(config)…`, `feat(data)…`, `test(data)…`,
 `feat(features)…`, `test(leakage)…`
 
+**Challenges & justification**
+* *Challenge:* the supplied file is a multi-stock Kaggle CSV (extra `Name` column), not the
+  contract's single-stock file. *Decision:* filter `Name == NVDA` inside the same loader that also
+  accepts the contract format, so the instructor's CSV works unchanged.
+* *Challenge:* malformed replay rows. *Decision:* drop invalid rows instead of repairing them —
+  the contract forbids fabricating observations; a conflicting duplicate date is dropped because
+  the true value is unknowable.
+* *Challenge:* the dev CSV is unadjusted and ends in 2018. *Decision:* canonical hashing exactly as
+  the contract reference, plus a price-basis guard on merges (see Step 2b).
+* *Justification of thresholds:* frozen in code (not env) because the spec forbids runtime
+  overrides of decision criteria during replay.
+
 ### Step 2 — Model, evaluation, MLflow, registry & quality gate ✅ (≈30%)
 
 **What was done**
@@ -104,6 +116,17 @@ blocked retraining with <300 labels, training cutoff ≤ as_of, real MLflow run 
 **Commits:** `feat(model)…`, `test(leakage): walk-forward…`, `feat(registry)…`,
 `feat(training)…`, `build: pin mlflow-skinny…`, `test(lifecycle)…`, `docs(plan)…`
 
+**Challenges & justification**
+* *Challenge:* next-day direction is almost a coin flip; the first two models were **worse than
+  the baseline** on Brier. *Decision:* shrink a heavily regularised logistic signal onto the causal
+  60-label base rate — the live score is Brier skill vs exactly that baseline.
+* *Why not gradient boosting:* −8.7 % skill, over-confident on 1.2k rows. *Why not the train-mean
+  anchor (+0.9 %):* adapts slowly to injected regime shifts; robustness preferred.
+* *Why walk-forward, not K-fold:* K-fold leaks future regimes into training.
+* *Why these gate thresholds:* 60 sessions ≈ 3 months is the most recent regime while still ≥40
+  samples; ±0.005 Brier is about the fold-to-fold noise seen in walk-forward.
+* *Challenge:* MLflow 3 refuses the file store → explicit opt-in for tests, server in deployment.
+
 ### Step 2b — Data pitfall fix: dev CSV ends 2018, replay may start years later ✅
 The development file ends on **2018-02-07** and is small (1,259 NVDA sessions); the instructor's
 replay can continue from a much later date (≈2020–2021) and possibly on a split-adjusted basis.
@@ -114,6 +137,12 @@ agent immediately retrains on it during the WAITING warm-up (`RETRAIN_REQUESTED:
 still behind the quality gate. Tests: `test_merge_history_does_not_bridge_multi_year_gap`,
 `test_replay_starting_years_after_dev_csv_rebases_and_retrains`.
 Commit: `fix(data): never bridge multi-year gaps…`
+
+**Challenges & justification**
+* *Challenge:* warned that NVDA data is small and ends years before the replay. *Decision:* never
+  bridge a gap > 10 days or a different price basis; retrain on the replay's own visible history
+  during warm-up instead (still gated). Features are scale-free so a split-adjusted replay keeps
+  their meaning.
 
 ### Step 3 — Agent, REST API, mock instructor API ✅ (≈50%)
 
@@ -166,6 +195,20 @@ offline mode without network, replay rejecting missing credentials.
 **Commits:** `feat(drift)…`, `feat(evidence)…`, `feat(client)…`, `feat(metrics)…`,
 `feat(agent)…`, `feat(api)…`, `feat(mock)…`, `test(agent)…`, `test(api)…`
 
+**Challenges & justification**
+* *Challenge:* exactly-once submission across retries, crashes and restarts. *Decision:* persist the
+  exact payload **before** sending and only ever resend identical bytes; receipts recovered via the
+  identical-retry 200.
+* *Challenge:* retraining must not miss deadlines. *Decision:* background training thread; polling
+  continues.
+* *Why KS tests (20 vs 250 sessions, Bonferroni α=0.01):* distribution-free, cheap, interpretable
+  statistic/p-value; one trading month reacts quickly, one trading year is a stable reference;
+  three series cover returns, volatility and volume — the shifts the instructor can inject.
+* *Why a deterministic policy instead of an LLM agent:* reproducible, auditable, no paid keys,
+  allowed by the spec ("a decision-making policy with actual tool calls is acceptable").
+* *Why a self-built mock:* no instructor API exists during development; the mock implements the
+  contract (auth, 201/200/409/422, phases, deadlines) so the real client code is exercised.
+
 ### Step 4 — DVC on Azure Blob: snapshot v1 → v2, two MLflow runs ✅ (≈65%)
 
 **Cloud storage (Azure for Students)**
@@ -209,6 +252,14 @@ equals the manifest. A hand-typed row count (1006) was caught and corrected to 1
 `feat(train)…`, `build(dvc): prepare→train pipeline…`, `data: snapshot v1…`, `data: snapshot v2…`,
 `evidence: record DVC snapshot hashes…`, `fix(evidence)…`, `chore(dvc): add anonymous HTTPS…`
 
+**Challenges & justification**
+* *Challenges:* unregistered resource provider, region policy, and DVC picking the local Azure
+  login instead of anonymous access (all fixed above).
+* *Why Azure Blob:* the student subscription is available, cheap (cents/month) and can serve
+  anonymous HTTPS reads, so the evaluator can `dvc pull` with no credentials.
+* *Why two snapshots by date cut-off:* gives a genuine "initial vs changed" dataset and two real
+  MLflow runs where the second must beat the first through the gate (promotion lineage).
+
 ### Step 5 — Docker & Docker Compose ✅ (≈75%)
 
 * `Dockerfile` — `python:3.13-slim`, pinned requirements, non-root user, git-SHA label,
@@ -242,6 +293,14 @@ restart and full rebuild → still `nvda-v1`, no retraining (state persisted).
 
 **Commits:** `build(docker)…`, `build(compose)…`, `chore(config)…`, `build(make)…`, `fix(tests)…`
 
+**Challenges & justification**
+* *Challenges:* Docker Desktop Kubernetes hang, WSL integration error, engine restart mid-build,
+  test runs leaking into production MLflow, start-up race (all fixed above).
+* *Why named volumes:* the spec requires `docker compose down` not to lose state; registry,
+  evidence and MLflow survive restarts and rebuilds (verified).
+* *Why an MLflow server instead of a file store:* concurrent writers (agent + `make train`) and a UI
+  for the evaluator.
+
 ### Step 6 — Monitoring: Prometheus, Grafana, Alertmanager → Slack ✅ (≈85%)
 
 * `monitoring/prometheus/prometheus.yml` scrapes `app:8000/metrics` every 5 s.
@@ -271,6 +330,14 @@ on data ≤ as_of; leaky incumbents are excluded from the gate; fixed no-model t
 `build(compose): add Prometheus…`, `fix(gate)…`, `fix(agent)…`, `test: cover leaky-incumbent…`,
 `evidence: mock replay…`, `evidence: redacted Alertmanager-to-Slack…`
 
+**Challenges & justification**
+* *Challenge:* keep the Slack webhook out of Git. *Decision:* `api_url_file` written from `.env` at
+  container start.
+* *Challenge:* the demo initially abstained on every event (future-trained model) and Git Bash
+  rewrote container paths. *Decision:* fixes in DECISIONS §9; demo state isolated from real state.
+* *Why these alerts:* they map 1:1 to the failure modes the business cares about — bad data,
+  drift, failed submissions, no model, service down, rejected candidate.
+
 ### Step 7 — GitHub Actions CI/CD ✅ (≈90%)
 `.github/workflows/ci.yml` on every push/PR: pinned deps → `pytest` (JUnit artifact) →
 `docker compose config` validation → Buildx build → on `main`/tags push to
@@ -280,12 +347,67 @@ the published image. First run: test ✅, build+push ✅, smoke ❌ (upper-case 
 reference) → fixed with a lowercase image name.
 **Commits:** `ci: test, build and publish…`, `fix(ci): use lowercase GHCR image name…`
 
+**Challenges & justification**
+* *Challenge:* upper-case GitHub owner vs lower-case registry names. *Decision:* explicit lowercase
+  image name.
+* *Why GHCR + `GITHUB_TOKEN`:* no registry secret stored anywhere; versioned tags (`1.0.<run>`,
+  `sha-*`) make every deployment traceable to a commit.
+
 ### Step 8 — Documentation & submission files ✅ (≈95%)
 [DECISIONS.md](DECISIONS.md) (alternatives, policies, risks, debugging log),
 [prompts.jsonl](prompts.jsonl) (AI interaction log + reflection), [submission.json](submission.json),
 [challenge.md](challenge.md) (template for the in-lab exercise), this README. While writing this
 step a documentation bug was found: the step 4/5 README edits had silently not applied (text
 match failed) although commits were made — the sections above were rewritten and checked.
+
+**Challenges & justification**
+* *Challenge:* a README edit silently failed while its commit succeeded. *Decision:* verify headings
+  after every documentation change (now done for every step).
+
+### Step 9 — Public deployment on Azure (instructor access, ~14 days) ✅ (≈100%)
+
+**Public URLs** (VM `nvda-vm`, East Asia, static IP `104.208.84.213`):
+
+| What | URL |
+|---|---|
+| API health | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/health |
+| Readiness / model | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/ready · `/model` |
+| Agent status | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/agent/status |
+| Latest decision | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/prediction/latest |
+| **On-demand inference** | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/predict?as_of=2018-01-05 |
+| Metrics | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/metrics |
+| **Drift demo agent** (mock replay with shift) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8001/agent/status · `:8001/model` |
+| Grafana dashboard (anonymous viewer) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:3000 |
+| MLflow UI | http://nvda-22i-1177.eastasia.cloudapp.azure.com:5000 |
+| Prometheus (targets, alerts) | http://nvda-22i-1177.eastasia.cloudapp.azure.com:9090 |
+| Alertmanager | http://nvda-22i-1177.eastasia.cloudapp.azure.com:9093 |
+
+`/predict` never submits anything; `in_sample: true` warns when the requested date lies inside the
+model's training window, and `actual_direction` shows the realised outcome when known.
+
+**How it was deployed:** `deploy/azure/cloud-init.yaml` installs Docker/Compose, clones this
+repository and downloads DVC snapshot v2 anonymously (SHA-256 verified); `.env` (Slack webhook,
+random Grafana admin password) is copied over SSH only; the stack runs the **CI-published image
+`ghcr.io/usmanharoon1177/nvda-22i-1177:sha-12e6d72`** via `APP_IMAGE`, not a local build.
+SSH (22) is restricted to the student's IP; service ports 8000/8001/3000/5000/9090/9093 are public.
+
+**Cost (Azure retail prices, East Asia, Linux)** — VM Standard_B2als_v2 $0.0526/h ≈ **$17.7 /
+14 days**, 32 GB Standard SSD ≈ $1.3, static IP $0.005/h ≈ $1.7, DVC blob storage and traffic
+< $0.5 → **≈ $21 for 14 days (≈ $1.5/day)**, billed to the Azure for Students credit.
+The VM is **not auto-deleted**; remove it afterwards with
+`az vm delete -g nvda-mlops-rg -n nvda-vm --yes` (or delete the resource group, which also removes
+the DVC storage).
+
+**Challenges & justification**
+* `Standard_B2s` had **no capacity** in East Asia (`SkuNotAvailable`) → `Standard_B2als_v2`
+  (same 2 vCPU / 4 GB, cheaper). A VM (not Container Apps) was chosen so the evaluator can open the
+  whole stack — API, Grafana, MLflow, Prometheus, Alertmanager — not just the API.
+* Azure CLI rejected a non-ASCII character in cloud-init, `--generate-ssh-keys` failed → dedicated
+  `nvda_vm` key; `scp` failed → `.env` streamed over SSH; Windows home path with a space broke
+  unquoted SSH commands.
+* Pinned image tag instead of `latest` so the running build is traceable to a commit.
+* Grafana admin password randomised (anonymous viewers still allowed) so the public dashboard
+  cannot be taken over; MLflow/Prometheus left open by the student's choice.
 
 ---
 
@@ -359,6 +481,7 @@ unsafe data. Simulated research service — not investment advice, no guarantee 
 | `challenge.md` individualized exercise | ⚠ template — fill in during the lab |
 | Slack screenshot file | ✅ `evidence/slack_alert.png` (FIRING + RESOLVED) |
 | GHCR package visibility | ✅ public — `docker pull ghcr.io/usmanharoon1177/nvda-22i-1177:latest` works anonymously |
+| Public URL for the instructor (~14 days) | ✅ Step 9 |
 | Kubernetes bonus | ✖ not attempted (Docker Desktop Kubernetes unstable here; optional) |
 
 ## Quick start
