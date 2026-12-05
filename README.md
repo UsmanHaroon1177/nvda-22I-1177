@@ -27,6 +27,8 @@ Deployed commit: `c42b9e5bde5f758fa0a371e81caf1a3f9f8f5a94` (image `ghcr.io/usma
 enter your market API URL, token and session id. The running service then replays against your
 server and submits its predictions there (see [Replay day](#replay-day-no-source-changes)).
 
+![Connection pop-up: only the API base URL is required](evidence/connect_popup.png)
+
 | What | URL |
 |---|---|
 | API health | http://nvda-22i-1177.eastasia.cloudapp.azure.com:8000/health |
