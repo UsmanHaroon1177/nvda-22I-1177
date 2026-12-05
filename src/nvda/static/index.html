@@ -69,14 +69,14 @@
 <dialog id="dlg">
   <form class="dlg" id="form" method="dialog">
     <h2>Connect to your market API</h2>
-    <p class="hint">Enter your replay server. The service checks <code>GET /v1/session</code> with your token,
+    <p class="hint">Only the base URL is required; everything else is optional. The service checks <code>GET /v1/session</code> with your token,
       then switches the running agent to replay mode: it polls your server, predicts and submits to it.
       The token is stored on this server only and is never shown again.</p>
-    <label>API base URL <small>(without /v1)</small></label>
+    <label>API base URL <small>(required, without /v1)</small></label>
     <input name="market_api_url" type="url" placeholder="https://your-server.example.com" required>
     <label>Bearer token <small id="tokHint"></small></label>
-    <input name="market_api_token" type="password" autocomplete="off" required>
-    <label>Session ID <small>(leave empty to use the one your server reports)</small></label>
+    <input name="market_api_token" type="password" autocomplete="off">
+    <label>Session ID <small>(optional: the one your server reports is used)</small></label>
     <input name="session_id" placeholder="e.g. lab-replay-01">
     <div id="curWrap" hidden>
       <label>Current token <small>(a connection is already active; required to change it)</small></label>
@@ -142,8 +142,7 @@ async function refresh() {
     badge.textContent = c.mode === "replay" ? "replay: connected" : "offline";
     badge.className = "badge" + (c.mode === "replay" ? " replay" : "");
     const preset = c.preset_token_available;
-    $("form").market_api_token.required = !preset;
-    $("tokHint").textContent = preset ? "(optional: leave empty to use the token already configured on this server)" : "";
+    $("tokHint").textContent = preset ? "(optional: the token configured on this server is used)" : "(optional: only if your server requires one)";
     $("curWrap").hidden = !c.token_set || preset; $("resetBtn").hidden = !c.token_set;
     $("latest").textContent = lp ? JSON.stringify(lp, null, 2) : "No decision yet.";
   } catch (e) { $("latest").textContent = "Could not load status: " + e; }
