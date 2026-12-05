@@ -93,3 +93,32 @@ def test_connected_agent_actually_runs_against_the_server(tmp_path):
         # the new agent polled the evaluator's server with the entered token and session
         assert st["mode"] == "replay" and st["last_action"] == "FETCH", st
         assert st["state"] not in ("CONFIG_ERROR", "ERROR"), st
+
+
+def test_url_only_uses_preset_token_safely(tmp_path, monkeypatch):
+    import dataclasses
+    s, factory = setup(tmp_path)
+    # without a preset token, the URL alone is not enough
+    with TestClient(create_app(s, start_agent=False, client_factory=factory)) as c:
+        r = c.post("/config/replay", json={"market_api_url": "http://instructor.test"})
+        assert r.status_code == 422 and r.json()["error_code"] == "TOKEN_REQUIRED"
+
+    s = dataclasses.replace(s, market_api_token="t0k")         # student put the token in .env
+    monkeypatch.setenv("MARKET_API_ALLOWED_HOSTS", "instructor.test")
+    with TestClient(create_app(s, start_agent=False, client_factory=factory)) as c:
+        cfg = c.get("/config/replay").json()
+        assert cfg["preset_token_available"] and cfg["preset_token_hosts"] == ["instructor.test"]
+        assert "t0k" not in c.get("/config/replay").text
+        # the preset token is never sent to a host outside the allowlist
+        r = c.post("/config/replay", json={"market_api_url": "http://evil.test"})
+        assert r.status_code == 403 and r.json()["error_code"] == "HOST_NOT_ALLOWED"
+        # URL only: token from .env, session id from the server
+        r = c.post("/config/replay", json={"market_api_url": "http://instructor.test"})
+        assert r.status_code == 200, r.text
+        assert r.json()["used_preset_token"] and r.json()["session_id"] == "s-1" and "t0k" not in r.text
+        # the evaluator may re-enter a URL later without knowing the token
+        assert c.post("/config/replay", json={"market_api_url": "http://instructor.test"}).status_code == 200
+    stored = json.loads((s.state_path / "replay_config.json").read_text())
+    assert stored["market_api_token"] is None and stored["use_preset_token"] is True   # token stays in .env
+    with TestClient(create_app(s, start_agent=False, client_factory=factory)) as c:   # restart
+        assert c.get("/config/replay").json()["mode"] == "replay"
