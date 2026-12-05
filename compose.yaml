@@ -20,7 +20,7 @@ services:
       context: .
       args:
         GIT_SHA: ${GIT_SHA:-unknown}
-    image: ghcr.io/usmanharoon1177/nvda-22i-1177:local
+    image: ${APP_IMAGE:-ghcr.io/usmanharoon1177/nvda-22i-1177:local}
     environment: *app-env
     ports:
       - "8000:8000"
@@ -111,7 +111,7 @@ services:
   #   docker compose --profile mock up -d
   # and in .env: DATA_MODE=replay MARKET_API_URL=http://mock:9000 MARKET_API_TOKEN=dev-token SESSION_ID=mock-01
   mock:
-    image: ghcr.io/usmanharoon1177/nvda-22i-1177:local
+    image: ${APP_IMAGE:-ghcr.io/usmanharoon1177/nvda-22i-1177:local}
     profiles: ["mock"]
     command: ["uvicorn", "nvda.mock_server:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "9000"]
     environment:
