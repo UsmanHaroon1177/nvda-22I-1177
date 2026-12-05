@@ -31,8 +31,8 @@ def test_failing_candidate_is_rejected_and_incumbent_keeps_serving(tmp_path, mon
     first = run_training(synthetic_bars(700), reg, trigger="t1", walk_forward_eval=False)
     assert first["outcome"] == "promoted"
 
-    def failing_gate(frame, incumbent_pipe=None):
-        g = quality_gate(frame, incumbent_pipe)
+    def failing_gate(frame, incumbent_pipe=None, **kw):
+        g = quality_gate(frame, incumbent_pipe, **kw)
         g["checks"]["beats_baseline"] = False      # simulate a degraded candidate
         g["passed"] = False
         return g
@@ -51,7 +51,7 @@ def test_gate_rejects_candidate_clearly_worse_than_incumbent(tmp_path):
     cheat = fit(frame.iloc[-60:].assign(label=frame["label"].iloc[-60:]))
     g = quality_gate(frame, cheat)
     assert "not_worse_than_incumbent" in g["checks"]
-    assert set(g["criteria"]) == {"baseline_tolerance", "incumbent_tolerance", "min_holdout"}
+    assert {"baseline_tolerance", "incumbent_tolerance", "min_holdout"} <= set(g["criteria"])
 
 
 def test_second_passing_candidate_replaces_serving_model(tmp_path):
@@ -98,3 +98,21 @@ def test_registry_state_is_valid_json(tmp_path):
     meta = json.loads((tmp_path / "models" / "nvda-v1" / "meta.json").read_text())
     assert len(meta["model_sha256"]) == 64 and meta["trained_through"]
     assert np.isfinite(meta["gate"]["candidate"]["brier"])
+
+
+def test_gate_excludes_incumbent_that_saw_the_holdout(tmp_path):
+    reg = Registry(tmp_path)
+    df = synthetic_bars(800)
+    run_training(df, reg, trigger="full", walk_forward_eval=False)          # incumbent sees everything
+    res = run_training(df, reg, trigger="cutoff", as_of=df["date"].iloc[650], walk_forward_eval=False)
+    assert "incumbent_excluded" in res["gate"]
+    assert "not_worse_than_incumbent" not in res["gate"]["checks"]
+
+
+def test_no_usable_model_uses_wider_but_fixed_baseline_tolerance(tmp_path):
+    frame = training_frame(synthetic_bars(700))
+    strict = quality_gate(frame)
+    relaxed = quality_gate(frame, no_usable_model=True)
+    assert strict["criteria"]["baseline_tolerance_applied"] == 0.005
+    assert relaxed["criteria"]["baseline_tolerance_applied"] == 0.02
+    assert relaxed["checks"]["probabilities_finite_in_range"] and relaxed["checks"]["holdout_size_ok"]

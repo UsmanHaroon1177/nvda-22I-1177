@@ -199,3 +199,24 @@ def test_replay_starting_years_after_dev_csv_rebases_and_retrains(tmp_path):
     qc = next(e for e in events if e["action"] == "QUALITY_CHECK")
     assert qc["details"]["label_cutoff"] <= market.rows["date"].iloc[1099]
     assert agent.registry.serving_version in ("nvda-v1", "nvda-v2")
+
+
+def test_model_trained_past_as_of_triggers_self_healing_retrain(tmp_path):
+    # dev CSV covers the whole replay window → bootstrap model "knows the future"
+    market, _, s, agent = make(tmp_path, dev_rows=800)
+    agent.bootstrap()
+    drive(agent, market, 2)                                           # WAITING, evt-0001
+    p1 = next(iter(market.predictions.values()))["payload"]
+    assert p1["status"] == "ABSTAINED" and p1["reason_code"] == "MODEL_UNAVAILABLE"
+    events = lines(s.evidence_path / "agent_events.jsonl")
+    assert any(e["action"] == "RETRAIN_REQUESTED" and e["details"].get("reason") == "model_cutoff_after_as_of"
+               for e in events)
+    qc = next(e for e in events if e["action"] == "QUALITY_CHECK")
+    assert qc["details"]["checks"]                                    # gate ran on data <= as_of
+    drive(agent, market, 2)                                           # CLOSED, evt-0002
+    p2 = [v["payload"] for k, v in market.predictions.items() if k[2] == "evt-0002"][0]
+    # either a fair candidate was promoted, or the future-trained model is still refused
+    if p2["status"] == "PREDICTED":
+        assert p2["trained_through"] <= p2["as_of"]
+    else:
+        assert p2["reason_code"] == "MODEL_UNAVAILABLE"
