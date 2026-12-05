@@ -58,3 +58,8 @@ stitch series on different price bases and keeps the authoritative snapshot only
 ### Evolution 3 — MLflow 3 file-store
 MLflow 3.18 rejects the file store by default; deployment uses an MLflow tracking server,
 tests opt in with MLFLOW_ALLOW_FILE_STORE=true.
+
+### Evolution 4 — DVC storage on Azure
+Planned "accessible DVC storage" became Azure Blob (student subscription). Region policy forced
+eastasia; an extra anonymous HTTPS remote was added after a fresh-clone pull test showed the
+azure remote used the local CLI identity. Snapshots tagged `data-v1` / `data-v2`.

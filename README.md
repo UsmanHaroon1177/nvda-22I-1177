@@ -13,7 +13,7 @@ automatically behind a fixed quality gate.
 | Stock | NVIDIA (NVDA) only |
 | Development data | `data/raw/all_stocks_5yr.csv` → NVDA rows 2013-02-08 … 2018-02-07 (1,259 sessions) |
 | Model | L2 logistic regression, signal shrunk onto the causal 60-label base rate |
-| Status | 🚧 being built step by step — see the implementation log below (≈50%) |
+| Status | 🚧 being built step by step — see the implementation log below (≈65%) |
 
 ---
 
