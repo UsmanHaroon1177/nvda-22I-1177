@@ -1,0 +1,81 @@
+{
+  "dvc_remote": "azure://dvcstore/nvda (storage account nvda22i1177dvc, eastasia, anonymous read)",
+  "retrieve": "git checkout <tag> && dvc pull",
+  "raw": {
+    "path": "data/raw/all_stocks_5yr.csv",
+    "dvc_md5": "6d2f3f2529cf6d8b443c8f4beee5638b",
+    "size": 29580549
+  },
+  "snapshots": [
+    {
+      "version": "v1",
+      "git_tag": "data-v1",
+      "git_commit": "36bd9333bd9f12ffa36e940c0686ba384abfbd8c",
+      "path": "data/nvda.csv",
+      "range": [
+        "2013-02-08",
+        "2017-02-07"
+      ],
+      "rows": 1006,
+      "file_sha256": "4f32dd795f7c8461dcae31b92011f9fd0009e8954c9dba4c927345a803221f11",
+      "dvc_md5": "41d3fbba2def36ad6d636518432a9d82",
+      "dvc_size": 43566,
+      "model": "nvda-v1"
+    },
+    {
+      "version": "v2",
+      "git_tag": "data-v2",
+      "git_commit": "a150fd43f7b25ad31ccfe0fcbd2293cfcc72e4c6",
+      "path": "data/nvda.csv",
+      "range": [
+        "2013-02-08",
+        "2018-02-07"
+      ],
+      "rows": 1259,
+      "file_sha256": "7d6111d0d9ec78b6b310038e1a65dd78ac76769dde5d3c96e46cdef531e17d48",
+      "dvc_md5": "42b763422347afac23e5491c4f9b03a7",
+      "dvc_size": 55415,
+      "model": "nvda-v2"
+    }
+  ],
+  "change": "v2 adds 253 sessions (2017-02-08..2018-02-07) to v1",
+  "promotion_records": [
+    {
+      "action": "PROMOTE",
+      "checks": {
+        "beats_baseline": true,
+        "holdout_size_ok": true,
+        "probabilities_finite_in_range": true
+      },
+      "data_sha256": "caf7b14a6b452542791968866b3df28db4b16e582e29d2b844c8854b5a45afd8",
+      "data_version": "dvc:41d3fbba2def36ad6d636518432a9d82",
+      "gate_passed": true,
+      "mlflow_run_id": "75eaa8845d784c7498fc4251748980c5",
+      "model_sha256": "29878bf404a8262e06c611de986e890cd869f940e241e06fc624ae3caddb8e32",
+      "previous": null,
+      "timestamp_utc": "2026-12-05T06:38:55Z",
+      "trained_through": "2017-02-07",
+      "trigger": "manual",
+      "version": "nvda-v1"
+    },
+    {
+      "action": "PROMOTE",
+      "checks": {
+        "beats_baseline": true,
+        "holdout_size_ok": true,
+        "not_worse_than_incumbent": true,
+        "probabilities_finite_in_range": true
+      },
+      "data_sha256": "6037638e0fd9636d2809a520d7210c8c74c55f47d76f0d87f249b85ff44acbd8",
+      "data_version": "dvc:42b763422347afac23e5491c4f9b03a7",
+      "gate_passed": true,
+      "mlflow_run_id": "073da15b4e004b38b68c60b31b757639",
+      "model_sha256": "3bd01d8f4da67515c5d8c99cbda8ac10a46c73313ebd2057581d8cf07e5198f8",
+      "previous": "nvda-v1",
+      "timestamp_utc": "2026-12-05T06:39:33Z",
+      "trained_through": "2018-02-07",
+      "trigger": "manual",
+      "version": "nvda-v2"
+    }
+  ]
+}
