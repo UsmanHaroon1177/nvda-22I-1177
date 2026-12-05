@@ -1,6 +1,12 @@
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
+
+# MLflow 3 only accepts the local file store (used by tests) when explicitly allowed.
+os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
+os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
 
 def synthetic_bars(n: int, seed: int = 7, start: str = "2015-01-02", drift: float = 0.0005,
