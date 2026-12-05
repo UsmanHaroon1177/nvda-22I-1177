@@ -30,13 +30,18 @@ log = logging.getLogger("nvda.api")
 def create_app(settings: Settings | None = None, agent: Agent | None = None, start_agent: bool = True,
                client_factory=MarketClient) -> FastAPI:
     settings = settings or Settings.from_env()
+    # Token the student placed in .env (MARKET_API_TOKEN) ahead of time: lets the evaluator connect
+    # by entering only the base URL. It is never shown and only sent to allowed hosts.
+    preset_token = settings.market_api_token
     source = "env" if settings.data_mode == "replay" else "none"
+    saved = None
     if agent is None and settings.data_mode != "replay":
-        saved = runtime_config.load(settings)       # connection entered earlier in the web pop-up
+        saved = runtime_config.load(settings, preset_token)   # connection entered earlier in the pop-up
         if saved:
             settings = runtime_config.apply(settings, saved)
             source = "web"
     switch_lock = threading.Lock()
+    state = {"uses_preset": bool(saved and saved.get("use_preset_token"))}
 
     def build_agent(s: Settings) -> Agent:
         client = None
@@ -143,12 +148,16 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
 
     @app.get("/config/replay")
     def get_replay_config():
-        return runtime_config.public_view(app.state.settings, app.state.config_source)
+        return runtime_config.public_view(app.state.settings, app.state.config_source, preset_token)
 
-    def _authorised(body: dict) -> bool:
-        """The first connection is open; changing an active one needs its current token."""
+    def _authorised(body: dict, using_preset: bool = False) -> bool:
+        """The first connection is open; changing an active one needs its current token, except
+        when both the active and the new connection use the student's preset token (the evaluator
+        then only ever types URLs, and the preset token only goes to allowed hosts)."""
         cur: Settings = app.state.settings
         if cur.data_mode != "replay" or not cur.market_api_token:
+            return True
+        if using_preset and state["uses_preset"]:
             return True
         given = str(body.get("current_token") or "")
         return hmac.compare_digest(given.encode(), cur.market_api_token.encode())
@@ -180,10 +189,20 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
             url = url[:-3]
         token = str(body.get("market_api_token") or "").strip()
         session_id = str(body.get("session_id") or "").strip()
-        if not runtime_config.valid_url(url) or not token:
-            return JSONResponse({"error_code": "INVALID_CONFIG", "message": "API base URL (http/https) and "
-                                 "token are required"}, status_code=422)
-        if not _authorised(body):
+        if not runtime_config.valid_url(url):
+            return JSONResponse({"error_code": "INVALID_CONFIG", "message": "API base URL must start with "
+                                 "http:// or https://"}, status_code=422)
+        using_preset = not token
+        if using_preset:
+            if not preset_token:
+                return JSONResponse({"error_code": "TOKEN_REQUIRED", "message": "no token is preset on this "
+                                     "server; please enter the bearer token"}, status_code=422)
+            if not runtime_config.preset_allowed(url):
+                return JSONResponse({"error_code": "HOST_NOT_ALLOWED", "message": "the preset token is only "
+                                     "sent to the configured market API host; enter a token to use another "
+                                     "server"}, status_code=403)
+            token = preset_token
+        if not _authorised(body, using_preset):
             return JSONResponse({"error_code": "FORBIDDEN", "message": "a connection is already active; "
                                  "enter its current token to change it"}, status_code=403)
         probe = client_factory(url, token).session()          # check before switching
@@ -211,10 +230,14 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
             busy = _switch(new, "web")
             if busy:
                 return busy
-            runtime_config.save(new, cfg)
+            # a preset token stays in .env only; the file just records that it was used
+            runtime_config.save(new, {**cfg, "market_api_token": None, "use_preset_token": True}
+                                if using_preset else cfg)
+            state["uses_preset"] = using_preset
         log.info("replay connection switched from the web pop-up to %s (session %s)", url, session_id)
-        return {"connected": True, "session": {k: probe.body.get(k) for k in ("session_id", "phase", "event_id")},
-                **runtime_config.public_view(app.state.settings, "web")}
+        return {"connected": True, "used_preset_token": using_preset,
+                "session": {k: probe.body.get(k) for k in ("session_id", "phase", "event_id")},
+                **runtime_config.public_view(app.state.settings, "web", preset_token)}
 
     @app.post("/config/offline")
     async def reset_to_offline(request: Request):
@@ -222,7 +245,7 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
             body = await request.json()
         except ValueError:
             body = {}
-        if not isinstance(body, dict) or not _authorised(body):
+        if not isinstance(body, dict) or not _authorised(body, using_preset=True):
             return JSONResponse({"error_code": "FORBIDDEN", "message": "enter the current token"}, status_code=403)
         with switch_lock:
             new = dataclasses.replace(app.state.settings, data_mode="offline", market_api_url=None,
@@ -231,7 +254,8 @@ def create_app(settings: Settings | None = None, agent: Agent | None = None, sta
             if busy:
                 return busy
             runtime_config.clear(new)
-        return runtime_config.public_view(app.state.settings, "none")
+            state["uses_preset"] = False
+        return runtime_config.public_view(app.state.settings, "none", preset_token)
 
     @app.get("/metrics")
     def metrics():

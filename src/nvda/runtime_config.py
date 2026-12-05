@@ -24,7 +24,9 @@ def path(settings: Settings) -> Path:
     return settings.state_path / FILE_NAME
 
 
-def load(settings: Settings) -> dict[str, Any] | None:
+def load(settings: Settings, preset_token: str | None = None) -> dict[str, Any] | None:
+    """Stored connection; a connection made with the preset token stores only a flag, and the
+    token is taken from the environment again at start-up."""
     p = path(settings)
     if not p.exists():
         return None
@@ -32,6 +34,8 @@ def load(settings: Settings) -> dict[str, Any] | None:
         cfg = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    if cfg.get("use_preset_token"):
+        cfg["market_api_token"] = preset_token
     if not all(cfg.get(k) for k in ("market_api_url", "market_api_token", "session_id")):
         return None
     return cfg
@@ -63,6 +67,17 @@ def apply(settings: Settings, cfg: dict[str, Any]) -> Settings:
                                session_id=cfg["session_id"])
 
 
+def allowed_hosts() -> list[str]:
+    """MARKET_API_ALLOWED_HOSTS: hosts the preset token may be sent to (empty = any host)."""
+    raw = os.environ.get("MARKET_API_ALLOWED_HOSTS", "")
+    return [h.strip().lower() for h in raw.split(",") if h.strip()]
+
+
+def preset_allowed(url: str) -> bool:
+    hosts = allowed_hosts()
+    return not hosts or (urlparse(url).hostname or "").lower() in hosts
+
+
 def valid_url(url: str) -> bool:
     try:
         u = urlparse(url)
@@ -71,9 +86,11 @@ def valid_url(url: str) -> bool:
     return u.scheme in ("http", "https") and bool(u.netloc)
 
 
-def public_view(settings: Settings, source: str) -> dict[str, Any]:
+def public_view(settings: Settings, source: str, preset_token: str | None = None) -> dict[str, Any]:
     """What GET /config/replay shows: never the token itself."""
     return {"mode": settings.data_mode, "source": source,
+            "preset_token_available": bool(preset_token),
+            "preset_token_hosts": allowed_hosts() if preset_token else [],
             "market_api_url": settings.market_api_url if settings.data_mode == "replay" else None,
             "session_id": settings.session_id if settings.data_mode == "replay" else None,
             "token_set": bool(settings.market_api_token) and settings.data_mode == "replay",

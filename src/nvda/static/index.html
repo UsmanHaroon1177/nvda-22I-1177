@@ -74,7 +74,7 @@
       The token is stored on this server only and is never shown again.</p>
     <label>API base URL <small>(without /v1)</small></label>
     <input name="market_api_url" type="url" placeholder="https://your-server.example.com" required>
-    <label>Bearer token</label>
+    <label>Bearer token <small id="tokHint"></small></label>
     <input name="market_api_token" type="password" autocomplete="off" required>
     <label>Session ID <small>(leave empty to use the one your server reports)</small></label>
     <input name="session_id" placeholder="e.g. lab-replay-01">
@@ -141,7 +141,10 @@ async function refresh() {
     const badge = $("modeBadge");
     badge.textContent = c.mode === "replay" ? "replay: connected" : "offline";
     badge.className = "badge" + (c.mode === "replay" ? " replay" : "");
-    $("curWrap").hidden = !c.token_set; $("resetBtn").hidden = !c.token_set;
+    const preset = c.preset_token_available;
+    $("form").market_api_token.required = !preset;
+    $("tokHint").textContent = preset ? "(optional: leave empty to use the token already configured on this server)" : "";
+    $("curWrap").hidden = !c.token_set || preset; $("resetBtn").hidden = !c.token_set;
     $("latest").textContent = lp ? JSON.stringify(lp, null, 2) : "No decision yet.";
   } catch (e) { $("latest").textContent = "Could not load status: " + e; }
 }
@@ -170,7 +173,8 @@ $("form").addEventListener("submit", async (ev) => {
   $("saveBtn").disabled = false;
   if (ok) {
     m.className = "msg ok";
-    m.textContent = "Connected to session " + j.session_id + ". The agent is now polling your server.";
+    m.textContent = "Connected to session " + j.session_id + (j.used_preset_token ? " using the configured token" : "") +
+      ". The agent is now polling your server.";
     f.market_api_token.value = ""; f.current_token.value = "";
     sessionStorage.setItem("nvda-dialog-seen", "1");
     refresh(); setTimeout(() => $("dlg").close(), 1800);
