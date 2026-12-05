@@ -21,7 +21,8 @@ SCHEMA_VERSION = "1.0"
 # Feature / model policy
 MIN_HISTORY_FOR_FEATURES = 60      # rows needed before the first feature row is defined
 MIN_VALID_ROWS_FOR_PREDICTION = 61  # visible valid rows required to predict at all
-MODEL_C = 0.05                      # inverse L2 strength of the logistic regression
+MODEL_C = 0.01                      # inverse L2 strength of the logistic regression
+SHRINK_LAMBDA = 0.5                 # weight of the model signal added to the causal baseline
 PROB_CLIP = (0.05, 0.95)            # final probability clipping (Brier risk control)
 
 # Walk-forward evaluation
