@@ -166,29 +166,209 @@ offline mode without network, replay rejecting missing credentials.
 **Commits:** `feat(drift)…`, `feat(evidence)…`, `feat(client)…`, `feat(metrics)…`,
 `feat(agent)…`, `feat(api)…`, `feat(mock)…`, `test(agent)…`, `test(api)…`
 
-### Step 4 — DVC on Azure Blob (snapshot v1 → v2) ⏳ next
+### Step 4 — DVC on Azure Blob: snapshot v1 → v2, two MLflow runs ✅ (≈65%)
 
-### Step 5 — Docker & Compose ⏳
-### Step 6 — Prometheus, Grafana, Alertmanager → Slack ⏳
-### Step 7 — GitHub Actions CI/CD + GHCR ⏳
-### Step 8 — Documentation & gap review ⏳
+**Cloud storage (Azure for Students)**
+
+| Resource | Value |
+|---|---|
+| Resource group | `nvda-mlops-rg` (tag `project=nvda-22I-1177`) |
+| Storage account | `nvda22i1177dvc` — Standard_LRS, StorageV2, TLS 1.2, region **eastasia** |
+| Container | `dvcstore` — anonymous **read** (public dataset); writes need the account key |
+| DVC remotes | `azure` → `azure://dvcstore/nvda` (default, push) · `public` → `https://nvda22i1177dvc.blob.core.windows.net/dvcstore/nvda` (anonymous pull) |
+
+Issues met and fixed: (1) `SubscriptionNotFound` → registered the `Microsoft.Storage` provider;
+(2) `RequestDisallowedByAzure` → the student subscription only allows `eastasia, malaysiawest,
+polandcentral, koreacentral, indiasouthcentral`; (3) a fresh-clone `dvc pull` used the local Azure
+CLI login instead of anonymous access (`AuthorizationPermissionMismatch`) → added the plain HTTPS
+`public` remote. The account key lives only in the git-ignored `.dvc/config.local`.
+
+**Pipeline** (`dvc.yaml`, parameter `prepare.until` in `params.yaml`): `prepare` (raw multi-stock
+CSV → contract-shaped `data/nvda.csv`) → `train` (registry `artifacts/state` with `persist: true`,
+MLflow store `mlruns/`, `evidence/model_manifest.json`, `metrics/train_metrics.json`).
+
+| Snapshot | Git tag | Range | Rows | file SHA-256 | DVC md5 | Model | MLflow run | WF Brier model / baseline |
+|---|---|---|---|---|---|---|---|---|
+| v1 (initial) | `data-v1` | 2013-02-08 → 2017-02-07 | 1,007 | `4f32dd79…1f11` | `41d3fbba…` | `nvda-v1` promoted | `75eaa884…` | 0.2497 / 0.2508 |
+| v2 (changed) | `data-v2` | 2013-02-08 → 2018-02-07 | 1,259 | `7d6111d0…7d48` | `42b76342…` | `nvda-v2` promoted over v1 | `073da15b…` | 0.2479 / 0.2494 |
+
+v2 passed every gate check including `not_worse_than_incumbent` (vs nvda-v1). Full hashes,
+commits and lineage: [evidence/data_manifest.json](evidence/data_manifest.json),
+[evidence/model_manifest.json](evidence/model_manifest.json).
+
+```bash
+pip install "dvc[azure]"
+git checkout data-v1 && dvc pull -r public      # snapshot v1 (+ registry, MLflow runs)
+git checkout main    && dvc pull -r public      # snapshot v2
+dvc repro                                        # rebuild data → model
+```
+**Verification:** fresh clone → `dvc pull -r public` for both tags returned files whose SHA-256
+equals the manifest. A hand-typed row count (1006) was caught and corrected to 1007.
+
+**Commits:** `chore(dvc): initialize DVC…`, `data: track raw all-stocks CSV…`, `feat(prepare)…`,
+`feat(train)…`, `build(dvc): prepare→train pipeline…`, `data: snapshot v1…`, `data: snapshot v2…`,
+`evidence: record DVC snapshot hashes…`, `fix(evidence)…`, `chore(dvc): add anonymous HTTPS…`
+
+### Step 5 — Docker & Docker Compose ✅ (≈75%)
+
+* `Dockerfile` — `python:3.13-slim`, pinned requirements, non-root user, git-SHA label,
+  `HEALTHCHECK` on `/health`; no state baked into the image.
+* `compose.yaml` (project `nvda`):
+
+  | Service | Port | Purpose | Named volume |
+  |---|---|---|---|
+  | `app` | 8000 | REST API + autonomous agent (starts automatically) | `nvda-state`, `nvda-evidence` |
+  | `mlflow` | 5000 | MLflow 3.18 tracking server (SQLite + artifacts), healthchecked | `mlflow-data` |
+  | `prometheus` | 9090 | metrics + alert rules | `prometheus-data` |
+  | `alertmanager` | 9093 | Slack routing | `alertmanager-data` |
+  | `grafana` | 3000 | operations dashboard | `grafana-data` |
+  | `mock` (profile) | 9000 | development mock of the instructor API | — |
+
+  `./data` is mounted read-only at `/data`; all configuration comes from `.env`;
+  `app` waits for MLflow to be healthy.
+* `.env.example` documents every variable; the real `.env` is git-ignored.
+* `Makefile`: `make test`, `make train` (run inside the container when called from the host),
+  `make up`, `make down` (keeps volumes), `make logs`, `make export-evidence`.
+
+**Problems found and fixed:** Docker Desktop's Kubernetes hung at "Starting" → disabled (not
+needed), "Reset cluster" deliberately not used, WSL Ubuntu integration skipped, unrelated volumes
+untouched; build died with `rpc error: EOF` (engine restart) → rebuilt; `make test` in the container
+wrote synthetic runs into the real MLflow server → tests forced onto a throwaway store, 11 polluted
+runs deleted; app raced MLflow at start-up → healthcheck + `service_healthy`.
+
+**Verification:** `docker compose up --build -d` → app/mlflow healthy; `/health` ok; `/ready` 200
+`nvda-v1`; `/agent/status` `OFFLINE_READY`; `docker compose exec app make test` → all passed;
+restart and full rebuild → still `nvda-v1`, no retraining (state persisted).
+
+**Commits:** `build(docker)…`, `build(compose)…`, `chore(config)…`, `build(make)…`, `fix(tests)…`
+
+### Step 6 — Monitoring: Prometheus, Grafana, Alertmanager → Slack ✅ (≈85%)
+
+* `monitoring/prometheus/prometheus.yml` scrapes `app:8000/metrics` every 5 s.
+* `monitoring/prometheus/alert_rules.yml`: `NvdaDataValidationFailure`, `NvdaDriftDetected`,
+  `NvdaSubmissionFailures`, `NvdaModelNotReady`, `NvdaServiceDown`, `NvdaCandidateRejected`.
+* `monitoring/alertmanager/alertmanager.yml` routes to Slack via `api_url_file`; the webhook is
+  written from `.env` to `/tmp/slack_url` at container start — never committed.
+* `monitoring/grafana/` — provisioned Prometheus datasource and a 27-panel dashboard (data
+  quality, drift & bias, submissions & evidence delivery, latency p50/p95, model lifecycle, agent
+  state). Grafana http://localhost:3000 (anonymous viewer), Prometheus :9090, Alertmanager :9093.
+
+**End-to-end demonstration (mock replay, isolated state `/state/demo-mock3`)** — dev CSV ending
+2017-12-08, mock replaying 12 events with returns ×4 / volume ×3 and one injected HTTP 503
+([evidence/demo-mock-replay/](evidence/demo-mock-replay/)): bootstrap `nvda-v1` → events predicted
+and accepted (the 503 retried with the identical payload) → **event 10: DRIFT_CHECK DETECTED
+(KS 0.416) → RETRAIN_REQUESTED → TRAIN → QUALITY_CHECK PASS → PROMOTE nvda-v2** → events 10–12
+served by nvda-v2; 71 agent events delivered centrally with receipts.
+**Slack received** `[FIRING] NvdaSubmissionFailures` and `[FIRING] NvdaDriftDetected`
+(Alertmanager: 2 sent, 0 failed) — [evidence/slack_alert_delivery.md](evidence/slack_alert_delivery.md).
+Candidate **rejection** and rollback are demonstrated by tests (`tests/test_promotion.py`).
+
+**Bugs found by the demo and fixed:** a future-trained model now triggers a self-healing retrain
+on data ≤ as_of; leaky incumbents are excluded from the gate; fixed no-model tolerance
+(DECISIONS §6, §9). Git Bash path conversion (`MSYS_NO_PATHCONV=1`) broke the first demo paths.
+
+**Commits:** `monitoring(prometheus)…`, `monitoring(alertmanager)…`, `monitoring(grafana)…`,
+`build(compose): add Prometheus…`, `fix(gate)…`, `fix(agent)…`, `test: cover leaky-incumbent…`,
+`evidence: mock replay…`, `evidence: redacted Alertmanager-to-Slack…`
+
+### Step 7 — GitHub Actions CI/CD ✅ (≈90%)
+`.github/workflows/ci.yml` on every push/PR: pinned deps → `pytest` (JUnit artifact) →
+`docker compose config` validation → Buildx build → on `main`/tags push to
+**GHCR `ghcr.io/usmanharoon1177/nvda-22i-1177`** tagged `sha-<short>`, `1.0.<run>`, `latest`
+(and `vX` on tags) with the built-in `GITHUB_TOKEN` (no registry secret in source) → smoke test of
+the published image. First run: test ✅, build+push ✅, smoke ❌ (upper-case owner in the image
+reference) → fixed with a lowercase image name.
+**Commits:** `ci: test, build and publish…`, `fix(ci): use lowercase GHCR image name…`
+
+### Step 8 — Documentation & submission files ✅ (≈95%)
+[DECISIONS.md](DECISIONS.md) (alternatives, policies, risks, debugging log),
+[prompts.jsonl](prompts.jsonl) (AI interaction log + reflection), [submission.json](submission.json),
+[challenge.md](challenge.md) (template for the in-lab exercise), this README. While writing this
+step a documentation bug was found: the step 4/5 README edits had silently not applied (text
+match failed) although commits were made — the sections above were rewritten and checked.
 
 ---
 
-## Quick start (local, development)
+## Architecture
 
-```bash
-python -m venv .venv && .venv/Scripts/activate      # Windows (use bin/activate on Linux/macOS)
-pip install -r requirements.txt
-pytest                                              # full test suite
+```
+            instructor API (replay only, bearer token)                       Slack #new-channel
+               ▲  GET /v1/session, /v1/bars                                         ▲ webhook
+               │  POST /v1/predictions, /v1/agent-events                            │
+┌──────────────┴──────────────── app container (:8000) ──────────────┐  ┌──────────┴─────────┐
+│ FastAPI /health /ready /prediction/latest /metrics /agent/status    │  │ Alertmanager :9093 │
+│ agent thread : FETCH→VALIDATE→DRIFT_CHECK→PREDICT|ABSTAIN→SUBMIT    │  └──────────▲─────────┘
+│ retrain thread: TRAIN→QUALITY_CHECK→PROMOTE|REJECT (+ROLLBACK)      │  ┌──────────┴─────────┐
+│ evidence thread: outbox → /v1/agent-events                          │─▶│ Prometheus :9090   │─▶ Grafana :3000
+│ volumes: nvda-state (registry, history), nvda-evidence (logs)       │  └────────────────────┘
+└──────────────┬──────────────────────────────────────────────────────┘
+               ▼ params, metrics, artifacts
+        MLflow server :5000 (mlflow-data)         DVC ⇄ Azure Blob nvda22i1177dvc/dvcstore
 ```
 
-### Run the service (Docker)
+## Student endpoints (port 8000)
+| Endpoint | Response |
+|---|---|
+| `GET /health` | `{"status":"ok","roll_no":"22I-1177"}` |
+| `GET /ready` | 200 `{"ready":true,"model_version":"nvda-vN"}`, 503 before a model is loaded |
+| `GET /prediction/latest` | last attempted envelope, 404 before the first attempt |
+| `GET /metrics` | Prometheus exposition (6 required metrics + operational extras) |
+| `GET /agent/status` | `{roll_no,last_event_id,state,last_action,model_version,drift_detected,last_receipt_id,…}` |
+| `GET /model` | serving/previous versions and promotion records |
+
+Agent `state`: `STARTING, BOOTSTRAPPING, OFFLINE_READY, WAITING, PROCESSING, SUBMITTED, ABSTAINED,
+CLOSED, FINISHED, ERROR, CONFIG_ERROR`; `last_action` uses the contract action enum.
+
+## Replay day (no source changes)
+1. In `.env`: `DATA_MODE=replay`, `MARKET_API_URL`, `MARKET_API_TOKEN`, `SESSION_ID` (and the
+   instructor CSV at `./data/nvda.csv` if supplied).
+2. `docker compose up --build -d` — the listener starts automatically, warms up, retrains on the
+   visible replay history if it does not connect to the dev CSV, and submits every event.
+3. Watch: `docker compose logs app`, http://localhost:8000/agent/status, Grafana :3000.
+4. After FINISHED: `make export-evidence` copies the evidence volume to `evidence/runtime/`.
+   `docker compose down` keeps all named volumes (never use `-v`).
+
+## Evidence index
+| File | Content |
+|---|---|
+| `evidence/model_manifest.json` | serving model path/version/SHA-256, training cutoff, dataset hash + DVC md5, MLflow run id, gate & walk-forward metrics |
+| `evidence/data_manifest.json` | DVC snapshot v1/v2 tags, commits, hashes, promotion lineage |
+| `evidence/demo-mock-replay/` | predictions.jsonl, agent_events.jsonl, agent_receipts.jsonl, decisions, raw snapshots, registry |
+| `evidence/slack_alert_delivery.md` | redacted Slack delivery record |
+| `mlruns/`, `artifacts/state/` (DVC) | MLflow runs + registry for snapshots v1/v2 (`dvc pull -r public`) |
+
+## Limitations (commercial)
+Near-coin-flip target: small measured edge (+0.6 % Brier skill) that may vanish in new regimes;
+daily bars of one stock only; depends on upstream data quality; abstains rather than guesses on
+unsafe data. Simulated research service — not investment advice, no guarantee of returns.
+
+## Gap review against the lab README
+| Requirement | Status |
+|---|---|
+| Required files (README, PLAN, DECISIONS, compose, .env.example, Dockerfile, workflows, DVC, src/tests, monitoring, evidence, prompts.jsonl, submission.json) | ✅ |
+| Initial plan + evolution in Git history | ✅ PLAN.md first commit + evolution entries |
+| DVC initial + changed snapshot, hashes, accessible storage | ✅ tags data-v1/data-v2, public Azure remote, clean-clone pull verified |
+| MLflow initial + subsequent runs, deployed model, promotion record | ✅ v1→v2 runs, registry records, manifest |
+| Endpoints + required metrics | ✅ `tests/test_api.py` |
+| Compose boot, persistence, env config, offline/replay switch | ✅ restart/rebuild persistence verified |
+| CI tests + build + versioned GHCR publish, no registry secrets | ✅ GITHUB_TOKEN; check Actions tab is green |
+| Agent tools, traces, idempotent authenticated submission, central evidence | ✅ mock replay + e2e tests |
+| Drift → automatic retrain → gate → promote / reject / fallback | ✅ demo + tests |
+| Alertmanager → Slack real delivery | ✅ 2 alerts delivered |
+| Tests: data quality, leakage, contract, duplicates, promotion/fallback | ✅ 60 tests |
+| `challenge.md` individualized exercise | ⚠ template — fill in during the lab |
+| Slack screenshot file | ⚠ add `evidence/slack_alert.png` |
+| GHCR package visibility | ⚠ set the package to **public** (GitHub → Packages) so the evaluator can pull |
+| Kubernetes bonus | ✖ not attempted (Docker Desktop Kubernetes unstable here; optional) |
+
+## Quick start
 ```bash
-cp .env.example .env            # fill ROLL_NO; replay: DATA_MODE=replay + URL/token/session
-dvc pull -r public              # fetch data/nvda.csv (no credentials needed)
-docker compose up --build -d    # app :8000, MLflow :5000
+cp .env.example .env            # replay: DATA_MODE=replay + URL/token/session
+pip install "dvc[azure]" && dvc pull -r public   # data/nvda.csv, no credentials needed
+docker compose up --build -d    # app :8000, MLflow :5000, Prometheus :9090, Alertmanager :9093, Grafana :3000
 make test                       # test suite inside the running container
 make train                      # retrain on currently visible data (gate decides promotion)
-docker compose down             # stop; named volumes (state, evidence, mlflow) are kept
+docker compose down             # stop; named volumes are kept
 ```
+Local development without Docker: `python -m venv .venv`, `pip install -r requirements.txt`,
+`pip install -e .`, `pytest`.
