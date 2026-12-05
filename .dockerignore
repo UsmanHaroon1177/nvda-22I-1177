@@ -1,0 +1,12 @@
+.git
+.venv
+.dvc/cache
+.dvc/tmp
+.dvc/config.local
+.env
+data
+artifacts
+mlruns
+evidence
+**/__pycache__
+.pytest_cache
