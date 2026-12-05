@@ -126,7 +126,19 @@ agent to replay mode without SSH or a redeploy.
 * The switch stops the old agent (its sleeps wake immediately) and waits for it to exit before the
   new one starts, so two listeners never submit at once (409 BUSY if it is mid-submission).
 
-## 12. Commercial limitations
+## 12. Slack notification when a retrained model is promoted
+**Decision:** new alert `NvdaModelPromoted` (severity info) on
+`increase(nvda_model_retrain_promotions_total[10m]) > 0`, labelled with the retrain reason and the
+Prometheus job (main app or drift demo), and naming the new serving version from `nvda_model_info`.
+
+**Justification:** before this, Slack showed drift (retrain started) and gate rejections, but a
+successful retrain was only visible on `/model` or Grafana. A separate counter is used instead of
+`nvda_model_retrains_total{outcome="promoted"}` because that one also counts the bootstrap model,
+which would post a misleading "promoted" message on every restart. The label series are created at
+start-up so `increase()` sees the very first promotion. The rule is validated with
+`promtool check rules` (7 rules).
+
+## 13. Commercial limitations
 Probabilities are close to the base rate by design; the measured edge is small (+0.6 % Brier
 skill out of sample) and may vanish in new regimes. Daily bars only, one stock, no news or
 fundamentals. Not investment advice; no guarantee of returns; data availability and quality

@@ -334,7 +334,8 @@ restart and full rebuild → still `nvda-v1`, no retraining (state persisted).
 
 * `monitoring/prometheus/prometheus.yml` scrapes `app:8000/metrics` every 5 s.
 * `monitoring/prometheus/alert_rules.yml`: `NvdaDataValidationFailure`, `NvdaDriftDetected`,
-  `NvdaSubmissionFailures`, `NvdaModelNotReady`, `NvdaServiceDown`, `NvdaCandidateRejected`.
+  `NvdaSubmissionFailures`, `NvdaModelNotReady`, `NvdaServiceDown`, `NvdaCandidateRejected`,
+  `NvdaModelPromoted` (added later: a retrained model passed the gate and is now serving).
 * `monitoring/alertmanager/alertmanager.yml` routes to Slack via `api_url_file`; the webhook is
   written from `.env` to `/tmp/slack_url` at container start — never committed.
 * `monitoring/grafana/` — provisioned Prometheus datasource and a 27-panel dashboard (data
@@ -366,6 +367,12 @@ on data ≤ as_of; leaky incumbents are excluded from the gate; fixed no-model t
   rewrote container paths. *Decision:* fixes in DECISIONS §9; demo state isolated from real state.
 * *Why these alerts:* they map 1:1 to the failure modes the business cares about — bad data,
   drift, failed submissions, no model, service down, rejected candidate.
+* *Added later — `NvdaModelPromoted`:* the drift alert only said "retraining was triggered", so Slack
+  never showed how a retrain ended unless it was rejected. The new alert fires on
+  `nvda_model_retrain_promotions_total`, a counter that counts only promotions caused by automatic
+  retraining (drift, bias, warm-up rebase, cutoff guard) and names the new serving version. The
+  start-up bootstrap model is not counted, so container restarts do not post "promoted" messages.
+  Slack now shows the full chain: drift detected → retrain → new model promoted (or rejected).
 
 ### Step 7 — GitHub Actions CI/CD
 `.github/workflows/ci.yml` on every push/PR: pinned deps → `pytest` (JUnit artifact) →
