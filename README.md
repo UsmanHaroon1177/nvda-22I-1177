@@ -425,6 +425,15 @@ the DVC storage).
   `nvda_vm` key; `scp` failed → `.env` streamed over SSH; Windows home path with a space broke
   unquoted SSH commands.
 * Pinned image tag instead of `latest` so the running build is traceable to a commit.
+* A live end-to-end check (2026-12-05) found the MLflow UI returning 403 "Invalid Host header":
+  MLflow 3 rejects host names it was not told about. Fixed with `MLFLOW_PUBLIC_HOSTS` in `.env`
+  (public DNS name and IP); the MLflow volume was kept.
+* Live end-to-end result after the fixes: 25/25 checks passed. The checks covered the API endpoints,
+  `/predict` and its error cases, the connection pop-up validation, drift → retrain → `nvda-v2`
+  promotion on the demo agent, Prometheus targets and 7 rules, Alertmanager's Slack receiver,
+  Grafana and MLflow (5 runs). The automated suite passed too (64 tests). Both DVC snapshots download
+  anonymously from Azure and match their manifest hashes: v1 has 1,007 rows to 2017-02-07, v2 has
+  1,259 rows to 2018-02-07.
 * Grafana admin password randomised (anonymous viewers still allowed) so the public dashboard
   cannot be taken over; MLflow/Prometheus left open by the student's choice.
 
