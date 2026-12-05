@@ -1,0 +1,80 @@
+name: nvda
+
+x-app-env: &app-env
+  ROLL_NO: ${ROLL_NO:-22I-1177}
+  DATA_MODE: ${DATA_MODE:-offline}
+  DATASET_PATH: ${DATASET_PATH:-/data/nvda.csv}
+  MARKET_API_URL: ${MARKET_API_URL:-}
+  MARKET_API_TOKEN: ${MARKET_API_TOKEN:-}
+  SESSION_ID: ${SESSION_ID:-}
+  POLL_SECONDS: ${POLL_SECONDS:-5}
+  BARS_LIMIT: ${BARS_LIMIT:-750}
+  EVIDENCE_PATH: ${EVIDENCE_PATH:-/evidence}
+  STATE_PATH: ${STATE_PATH:-/state}
+  MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-http://mlflow:5000}
+  AGENT_ENABLED: ${AGENT_ENABLED:-true}
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    image: ghcr.io/usmanharoon1177/nvda-22i-1177:local
+    environment: *app-env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data:ro
+      - nvda-state:/state
+      - nvda-evidence:/evidence
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [nvda]
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts --serve-artifacts
+      --allowed-hosts "mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000"
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    networks: [nvda]
+
+  # Development-only mock of the instructor API:
+  #   docker compose --profile mock up -d
+  # and in .env: DATA_MODE=replay MARKET_API_URL=http://mock:9000 MARKET_API_TOKEN=dev-token SESSION_ID=mock-01
+  mock:
+    image: ghcr.io/usmanharoon1177/nvda-22i-1177:local
+    profiles: ["mock"]
+    command: ["uvicorn", "nvda.mock_server:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "9000"]
+    environment:
+      MOCK_CSV: /data/nvda.csv
+      MOCK_ROLL_NO: ${ROLL_NO:-22I-1177}
+      MOCK_SCENARIO: ${MOCK_SCENARIO:-shift}
+    ports:
+      - "9000:9000"
+    volumes:
+      - ./data:/data:ro
+    networks: [nvda]
+
+volumes:
+  nvda-state:
+  nvda-evidence:
+  mlflow-data:
+
+networks:
+  nvda:
