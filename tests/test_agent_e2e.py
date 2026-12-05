@@ -134,8 +134,12 @@ def test_malformed_asof_bar_abstains_and_counts_validation_failure(tmp_path):
 
 
 def test_drift_triggers_automatic_retraining_with_gate_decision(tmp_path):
+    from nvda import metrics as MX
     market, _, s, agent = make(tmp_path, scenario="shift", shift_at=-25)
+    boot_before = sum(MX.RETRAIN_PROMOTIONS.labels(reason=r)._value.get() for r in MX.RETRAIN_REASONS)
     agent.bootstrap()
+    # the start-up model is not a retrain promotion (no Slack "promoted" alert on restarts)
+    assert sum(MX.RETRAIN_PROMOTIONS.labels(reason=r)._value.get() for r in MX.RETRAIN_REASONS) == boot_before
     drive(agent, market, 2)
     events = lines(s.evidence_path / "agent_events.jsonl")
     actions = [(e["action"], e["outcome"]) for e in events]
@@ -147,6 +151,11 @@ def test_drift_triggers_automatic_retraining_with_gate_decision(tmp_path):
     assert {"candidate", "baseline", "checks", "criteria", "trigger_evidence_id", "label_cutoff"} <= set(qc["details"])
     drift = next(e for e in events if e["action"] == "DRIFT_CHECK" and e["outcome"] == "DETECTED")
     assert drift["details"]["statistic"] is not None and drift["details"]["threshold"] is not None
+    # every retrain promotion (not bootstrap) increments the metric behind the NvdaModelPromoted alert
+    retrain_promotions = [r for r in agent.registry.state()["records"]
+                          if r["action"] == "PROMOTE" and r.get("trigger") != "bootstrap"]
+    after = sum(MX.RETRAIN_PROMOTIONS.labels(reason=r)._value.get() for r in MX.RETRAIN_REASONS)
+    assert after - boot_before == len(retrain_promotions)
 
 
 def test_agent_events_are_delivered_centrally_with_receipts(tmp_path):
