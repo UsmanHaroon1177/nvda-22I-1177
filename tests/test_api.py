@@ -47,3 +47,22 @@ def test_endpoints_after_offline_run(tmp_path):
         latest = c.get("/prediction/latest").json()
         assert latest["status"] == "PREDICTED" and latest["roll_no"] == "22I-1177"
         assert c.get("/model").json()["serving"] == "nvda-v1"
+
+
+def test_on_demand_predict_endpoint(tmp_path):
+    csv = tmp_path / "nvda.csv"
+    df = synthetic_bars(600)
+    df.to_csv(csv, index=False)
+    s = settings(tmp_path, csv)
+    agent = Agent(s)
+    agent.run()
+    with TestClient(create_app(s, agent, start_agent=False)) as c:
+        latest = c.get("/predict").json()
+        assert latest["as_of"] == df["date"].iloc[-1] and latest["target_date"] is None
+        assert 0 <= latest["probability_up"] <= 1 and latest["submitted"] is False
+        mid = c.get("/predict", params={"as_of": df["date"].iloc[400]}).json()
+        assert mid["target_date"] == df["date"].iloc[401]
+        assert mid["actual_direction"] in ("UP", "DOWN") and mid["in_sample"] is True
+        assert c.get("/predict", params={"as_of": "2015-13-01"}).status_code == 422
+        assert c.get("/predict", params={"as_of": df["date"].iloc[10]}).status_code == 422   # <60 sessions
+        assert c.get("/predict", params={"as_of": "2015-01-03"}).status_code == 422          # Saturday
