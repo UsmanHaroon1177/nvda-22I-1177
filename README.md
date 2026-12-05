@@ -13,7 +13,7 @@ automatically behind a fixed quality gate.
 | Stock | NVIDIA (NVDA) only |
 | Development data | `data/raw/all_stocks_5yr.csv` → NVDA rows 2013-02-08 … 2018-02-07 (1,259 sessions) |
 | Model | L2 logistic regression, signal shrunk onto the causal 60-label base rate |
-| Status | ✅ all 8 steps implemented (≈95%) — open items in the gap review below |
+| Status | ✅ all 8 steps implemented (≈98%) — only the in-lab `challenge.md` remains |
 
 ---
 
@@ -351,14 +351,14 @@ unsafe data. Simulated research service — not investment advice, no guarantee 
 | MLflow initial + subsequent runs, deployed model, promotion record | ✅ v1→v2 runs, registry records, manifest |
 | Endpoints + required metrics | ✅ `tests/test_api.py` |
 | Compose boot, persistence, env config, offline/replay switch | ✅ restart/rebuild persistence verified |
-| CI tests + build + versioned GHCR publish, no registry secrets | ✅ GITHUB_TOKEN; check Actions tab is green |
+| CI tests + build + versioned GHCR publish, no registry secrets | ✅ Actions green; `GITHUB_TOKEN` only; tags `1.0.1…1.0.7`, `sha-*`, `latest` |
 | Agent tools, traces, idempotent authenticated submission, central evidence | ✅ mock replay + e2e tests |
 | Drift → automatic retrain → gate → promote / reject / fallback | ✅ demo + tests |
 | Alertmanager → Slack real delivery | ✅ 2 alerts delivered |
 | Tests: data quality, leakage, contract, duplicates, promotion/fallback | ✅ 60 tests |
 | `challenge.md` individualized exercise | ⚠ template — fill in during the lab |
 | Slack screenshot file | ✅ `evidence/slack_alert.png` (FIRING + RESOLVED) |
-| GHCR package visibility | ⚠ set the package to **public** (GitHub → Packages) so the evaluator can pull |
+| GHCR package visibility | ✅ public — `docker pull ghcr.io/usmanharoon1177/nvda-22i-1177:latest` works anonymously |
 | Kubernetes bonus | ✖ not attempted (Docker Desktop Kubernetes unstable here; optional) |
 
 ## Quick start
